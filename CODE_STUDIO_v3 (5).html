@@ -1,0 +1,3573 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CODE STUDIO v2</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+    <!-- TOP 20 GOOGLE FONTS for label typography -->
+    <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;700&family=Bebas+Neue&family=Inter:wght@400;700&family=Lato:ital,wght@0,400;0,700;1,400&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Montserrat:ital,wght@0,400;0,700;1,400&family=Noto+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,400;0,700;1,400&family=Open+Sans:ital,wght@0,400;0,700;1,400&family=Oswald:wght@400;700&family=PT+Sans:ital,wght@0,400;0,700;1,400&family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Poppins:ital,wght@0,400;0,700;1,400&family=Raleway:ital,wght@0,400;0,700;1,400&family=Roboto:ital,wght@0,400;0,700;1,400&family=Roboto+Condensed:ital,wght@0,400;0,700;1,400&family=Rubik:ital,wght@0,400;0,700;1,400&family=Source+Sans+3:ital,wght@0,400;0,700;1,400&family=Ubuntu:ital,wght@0,400;0,700;1,400&family=Work+Sans:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #0d0d0d;
+            --panel: #141414;
+            --card: #181818;
+            --border: #272727;
+            --accent: #c8ff00;
+            --text: #e0e0e0;
+            --muted: #555;
+            --danger: #ff4455;
+            --inp: #101010;
+            --hov: #1e1e1e;
+            --r: 5px;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0 }
+
+        * { scrollbar-width: thin; scrollbar-color: var(--border) transparent }
+        *::-webkit-scrollbar { width: 5px; height: 5px }
+        *::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px }
+        *::-webkit-scrollbar-thumb:hover { background: #3a3a3a }
+        *::-webkit-scrollbar-track { background: transparent }
+        *::-webkit-scrollbar-corner { background: transparent }
+
+        html, body {
+            height: 100%;
+            overflow: hidden;
+            font-family: 'IBM Plex Mono', monospace;
+            font-size: 12px;
+            background: var(--bg);
+            color: var(--text)
+        }
+
+        #app { display: flex; flex-direction: column; height: 100vh }
+
+        #hdr {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 0 14px; height: 46px; background: var(--panel);
+            border-bottom: 1px solid var(--border); flex-shrink: 0; gap: 8px
+        }
+
+        #htitle {
+            display: flex; align-items: center; gap: 7px;
+            font-family: 'Space Mono', monospace; font-size: 11px; font-weight: 700;
+            letter-spacing: 2px; color: var(--accent); white-space: nowrap
+        }
+
+        .ver { background: var(--accent); color: #000; font-size: 8px; padding: 2px 5px; border-radius: 3px }
+
+        #hright { display: flex; align-items: center; gap: 8px; flex-shrink: 0 }
+
+        #rc {
+            font-size: 9px; color: var(--muted); border: 1px solid var(--border);
+            padding: 2px 8px; border-radius: 20px; white-space: nowrap
+        }
+
+        #rc b { color: var(--accent) }
+
+        #genbtn {
+            background: var(--accent); color: #000; border: none; padding: 6px 14px;
+            border-radius: var(--r); font-family: 'Space Mono', monospace; font-size: 9px;
+            font-weight: 700; letter-spacing: 1px; cursor: pointer; white-space: nowrap;
+            transition: all .15s; display: flex; align-items: center; gap: 5px
+        }
+
+        #genbtn:hover:not(:disabled) {
+            background: #d8ff20; box-shadow: 0 3px 10px rgba(200, 255, 0, .3); transform: translateY(-1px)
+        }
+
+        #genbtn:disabled { background: #252525; color: #444; cursor: not-allowed; transform: none; box-shadow: none }
+
+        #body { display: flex; flex: 1; min-height: 0; overflow: hidden }
+
+        #left {
+            width: 362px; min-width: 362px; flex-shrink: 0; overflow-y: auto;
+            border-right: 1px solid var(--border); padding: 10px;
+            display: flex; flex-direction: column; gap: 8px
+        }
+
+        #left::-webkit-scrollbar { width: 3px }
+        #left::-webkit-scrollbar-thumb { background: var(--border) }
+
+        #right { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; background: #111 }
+
+        #tabs {
+            display: flex; align-items: center; height: 38px; padding: 0 14px;
+            background: var(--panel); border-bottom: 1px solid var(--border); flex-shrink: 0
+        }
+
+        .tab {
+            display: flex; align-items: center; gap: 5px; height: 38px; padding: 0 12px;
+            font-size: 9px; font-family: 'Space Mono', monospace; letter-spacing: 1px;
+            color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent;
+            user-select: none; transition: color .15s; white-space: nowrap
+        }
+
+        .tab:hover { color: var(--text) }
+        .tab.on { color: var(--accent); border-bottom-color: var(--accent) }
+
+        .tn { background: var(--border); color: var(--muted); font-size: 8px; padding: 1px 5px; border-radius: 10px }
+        .tab.on .tn { background: rgba(200, 255, 0, .15); color: var(--accent) }
+
+        #pv-label, #pv-page {
+            display: none; flex: 1; overflow: auto; padding: 18px;
+            flex-wrap: wrap; gap: 14px; align-content: flex-start
+        }
+
+        #pv-label.on { display: flex }
+        #pv-page.on { display: flex; flex-direction: column; align-items: center; gap: 6px }
+
+        #pv-label::-webkit-scrollbar, #pv-page::-webkit-scrollbar { width: 4px; height: 4px }
+        #pv-label::-webkit-scrollbar-thumb, #pv-page::-webkit-scrollbar-thumb { background: var(--border) }
+
+        .sec { background: var(--panel); border: 1px solid var(--border); border-radius: 7px; overflow: hidden; flex-shrink: 0 }
+
+        .sh2 {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 8px 11px; cursor: pointer; user-select: none; transition: background .15s
+        }
+
+        .sh2:hover { background: var(--hov) }
+
+        .stitle {
+            display: flex; align-items: center; gap: 7px; font-family: 'Space Mono', monospace;
+            font-size: 9px; font-weight: 700; letter-spacing: 1.5px; color: var(--text)
+        }
+
+        .sn {
+            width: 15px; height: 15px; border-radius: 50%; background: var(--accent); color: #000;
+            display: flex; align-items: center; justify-content: center; font-size: 8px; flex-shrink: 0
+        }
+
+        .smeta { font-size: 8px; color: var(--muted); display: flex; align-items: center; gap: 6px }
+
+        .chev { transition: transform .2s; font-size: 7px }
+        .chev.o { transform: rotate(180deg) }
+
+        .sb { padding: 4px 11px 11px }
+        .sb.h { display: none }
+
+        #dz {
+            position: relative; border: 1px dashed var(--border); border-radius: var(--r);
+            padding: 16px 10px; text-align: center; color: var(--muted); font-size: 9px;
+            cursor: pointer; transition: all .15s; margin-bottom: 6px
+        }
+
+        #dz:hover, #dz.ov { border-color: var(--accent); color: var(--text); background: rgba(200, 255, 0, .03) }
+
+        #dz input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100% }
+
+        #dz .di { display: block; font-size: 16px; margin-bottom: 4px; opacity: .5 }
+        #dz strong { color: var(--text) }
+
+        .tplbtn {
+            width: 100%; padding: 5px; background: none; border: 1px solid var(--border);
+            color: var(--muted); border-radius: var(--r); cursor: pointer;
+            font-family: 'IBM Plex Mono', monospace; font-size: 8.5px; transition: all .15s
+        }
+
+        .tplbtn:hover { border-color: var(--accent); color: var(--accent) }
+
+        #fi {
+            display: none; align-items: center; gap: 6px; padding: 6px 8px; margin-top: 6px;
+            background: rgba(200, 255, 0, .05); border: 1px solid rgba(200, 255, 0, .25);
+            border-radius: var(--r); font-size: 9px
+        }
+
+        #fi.on { display: flex }
+        #fin { color: var(--accent); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+        #fir { color: var(--muted); white-space: nowrap }
+
+        .dtw { display: none; margin-top: 6px; overflow-x: auto; border: 1px solid var(--border); border-radius: var(--r) }
+        .dtw.on { display: block }
+
+        .dt { border-collapse: collapse; width: 100%; font-size: 8.5px }
+
+        .dt th {
+            background: var(--card); color: var(--accent); text-align: left; padding: 4px 7px;
+            font-family: 'Space Mono', monospace; font-size: 7.5px; letter-spacing: .5px;
+            border-bottom: 1px solid var(--border); white-space: nowrap
+        }
+
+        .dt td {
+            padding: 3px 7px; border-bottom: 1px solid var(--border); color: var(--muted);
+            white-space: nowrap; max-width: 90px; overflow: hidden; text-overflow: ellipsis
+        }
+
+        .dt tr:last-child td { border-bottom: none }
+
+        .fhr { display: grid; grid-template-columns: 12px 14px 1fr 1fr 20px; gap: 4px; margin-bottom: 4px; align-items: center }
+        .fhr span { font-size: 8px; color: var(--muted); font-family: 'Space Mono', monospace; letter-spacing: .5px }
+
+        .fr { display: grid; grid-template-columns: 12px 14px 1fr 1fr 20px; gap: 4px; align-items: center; margin-bottom: 4px }
+
+        .fdrag {
+            cursor: grab; color: var(--muted); font-size: 11px; line-height: 1;
+            user-select: none; -webkit-user-select: none; text-align: center; touch-action: none
+        }
+        .fdrag:hover { color: var(--accent) }
+        .fdrag:active { cursor: grabbing }
+        .fr.drg { opacity: .35 }
+        .fr.dov { outline: 1px dashed var(--accent); outline-offset: 1px; border-radius: 3px }
+        .fr.sty input[type=text] { border-left: 2px solid var(--accent) }
+
+        .fchk { width: 12px; height: 12px; accent-color: var(--accent); cursor: pointer }
+
+        .fbadge {
+            font-size: 7px; color: var(--accent); font-family: 'Space Mono', monospace;
+            border: 1px solid rgba(200, 255, 0, .3); border-radius: 3px; padding: 1px 2px;
+            justify-self: center; white-space: nowrap
+        }
+
+        #adf, .dashbtn {
+            width: 100%; padding: 5px; background: none; border: 1px dashed var(--border);
+            color: var(--muted); border-radius: var(--r); cursor: pointer;
+            font-family: 'IBM Plex Mono', monospace; font-size: 9px; margin-top: 2px; transition: all .15s
+        }
+
+        #adf:hover, .dashbtn:hover { border-color: var(--accent); color: var(--accent) }
+
+        .btg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-bottom: 10px }
+
+        .bt {
+            padding: 6px 3px; background: var(--inp); border: 1px solid var(--border);
+            border-radius: var(--r); color: var(--muted); font-family: 'Space Mono', monospace;
+            font-size: 7px; letter-spacing: .2px; cursor: pointer; text-align: center; transition: all .15s
+        }
+
+        .bt:hover { border-color: var(--accent); color: var(--text) }
+        .bt.on { border-color: var(--accent); background: rgba(200, 255, 0, .1); color: var(--accent) }
+        .bt sub { display: block; font-size: 6px; color: var(--muted); margin-top: 1px; font-family: 'IBM Plex Mono', monospace }
+
+        input[type=text], input[type=number], select {
+            background: var(--inp); border: 1px solid var(--border); color: var(--text);
+            padding: 5px 7px; border-radius: var(--r); font-family: 'IBM Plex Mono', monospace;
+            font-size: 10px; width: 100%; outline: none; transition: border-color .15s
+        }
+
+        input[type=text]:focus, input[type=number]:focus, select:focus { border-color: var(--accent) }
+
+        select { cursor: pointer }
+        select option, select optgroup { background: var(--panel) }
+
+        input[type=color] {
+            width: 100%; height: 25px; padding: 1px; background: var(--inp);
+            border: 1px solid var(--border); border-radius: var(--r); cursor: pointer
+        }
+
+        .fdel {
+            background: none; border: none; color: var(--muted); cursor: pointer; font-size: 13px;
+            padding: 1px 3px; border-radius: 3px; transition: color .15s; line-height: 1
+        }
+
+        .fdel:hover { color: var(--danger) }
+
+        .sh {
+            font-size: 7px; color: var(--muted); letter-spacing: 1.5px; font-family: 'Space Mono', monospace;
+            margin: 9px 0 6px; border-bottom: 1px solid var(--border); padding-bottom: 3px
+        }
+
+        .sh:first-child { margin-top: 0 }
+
+        .sr { display: grid; grid-template-columns: 1fr 34px; gap: 5px; align-items: center; margin-bottom: 8px }
+
+        .sl { font-size: 8px; color: var(--muted); margin-bottom: 3px }
+
+        input[type=range] {
+            -webkit-appearance: none; width: 100%; height: 3px; background: var(--border);
+            border-radius: 2px; outline: none; cursor: pointer
+        }
+
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none; width: 12px; height: 12px; background: var(--accent);
+            border-radius: 50%; cursor: pointer; box-shadow: 0 0 5px rgba(200, 255, 0, .35)
+        }
+
+        .sv { font-family: 'Space Mono', monospace; font-size: 8px; color: var(--accent); text-align: right; white-space: nowrap }
+
+        .tr2 { display: flex; align-items: center; gap: 8px; margin-bottom: 6px }
+        .tl { font-size: 9px; color: var(--text); flex: 1 }
+
+        .tog { position: relative; width: 28px; height: 15px; cursor: pointer; flex-shrink: 0 }
+        .tog input { display: none }
+        .tok { position: absolute; inset: 0; background: var(--border); border-radius: 8px; transition: background .2s }
+        .tog input:checked+.tok { background: var(--accent) }
+        .tob { position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; background: var(--text); border-radius: 50%; transition: transform .2s }
+        .tog input:checked+.tok+.tob { transform: translateX(13px); background: #000 }
+
+        .g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 7px }
+        .g4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 7px }
+
+        .fg label {
+            display: block; font-size: 7px; color: var(--muted); letter-spacing: 1px;
+            margin-bottom: 3px; font-family: 'Space Mono', monospace
+        }
+
+        .note {
+            padding: 6px 9px; border-radius: var(--r); font-size: 9px; margin-bottom: 7px;
+            border: 1px solid rgba(200, 255, 0, .2); background: rgba(200, 255, 0, .04); color: #a0c800
+        }
+
+        /* ===== DATA SOURCE TABS ===== */
+        .dstabs { display: flex; gap: 4px; margin-bottom: 8px }
+
+        .dstab {
+            flex: 1; padding: 6px 4px; background: var(--inp); border: 1px solid var(--border);
+            border-radius: var(--r); color: var(--muted); font-size: 8px;
+            font-family: 'Space Mono', monospace; letter-spacing: 1px; cursor: pointer;
+            text-align: center; transition: all .15s
+        }
+
+        .dstab.on { border-color: var(--accent); color: var(--accent); background: rgba(200, 255, 0, .07) }
+
+        .dsp { display: none }
+        .dsp.on { display: block }
+
+        /* ===== GOOGLE SHEETS ===== */
+        .conn {
+            display: flex; align-items: center; gap: 6px; padding: 5px 7px; background: var(--inp);
+            border: 1px solid var(--border); border-radius: var(--r); margin-bottom: 4px; font-size: 9px
+        }
+
+        .conn.live { border-color: rgba(200, 255, 0, .4) }
+
+        .conn .cn { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0 }
+        .conn .cn small { display: block; color: var(--muted); font-size: 7.5px; overflow: hidden; text-overflow: ellipsis }
+
+        .cbtn {
+            background: none; border: 1px solid var(--border); color: var(--muted); font-size: 8px;
+            font-family: 'Space Mono', monospace; padding: 3px 8px; border-radius: 3px;
+            cursor: pointer; transition: all .15s; letter-spacing: .5px; white-space: nowrap
+        }
+
+        .cbtn:hover { border-color: var(--accent); color: var(--accent) }
+        .cbtn.acc { border-color: var(--accent); color: var(--accent); background: rgba(200, 255, 0, .06) }
+        .cbtn.acc:hover { background: rgba(200, 255, 0, .14) }
+
+        #gswrap { position: relative; margin: 6px 0 }
+
+        #gscode {
+            background: #0a0a0a; border: 1px solid var(--border); border-radius: var(--r);
+            padding: 8px 30px 8px 9px; font-size: 8.5px; line-height: 1.6; overflow-y: auto;
+            overflow-x: hidden; max-height: 190px; white-space: pre-wrap; word-break: break-word;
+            color: #9fb86a; margin: 0; font-family: 'IBM Plex Mono', monospace
+        }
+
+        #gscopy {
+            position: absolute; top: 6px; right: 6px; z-index: 2;
+            width: 26px; height: 26px; display: flex; align-items: center; justify-content: center;
+            background: var(--panel); border: 1px solid var(--border); border-radius: 4px;
+            color: var(--muted); cursor: pointer; transition: all .15s; padding: 0
+        }
+
+        #gscopy:hover { border-color: var(--accent); color: var(--accent); background: rgba(200, 255, 0, .07) }
+        #gscopy.ok { border-color: var(--accent); color: var(--accent) }
+
+        #gshelp ol { padding-left: 16px; font-size: 9px; color: var(--text); line-height: 1.7; margin: 6px 0 }
+        #gshelp li b { color: var(--accent) }
+
+        /* ===== FIELD STYLE EDITOR ===== */
+        #sted {
+            border: 1px solid rgba(200, 255, 0, .35); border-radius: var(--r);
+            padding: 9px; margin-top: 8px; background: rgba(200, 255, 0, .03); display: none
+        }
+
+        #stedh {
+            font-size: 7.5px; color: var(--accent); letter-spacing: 1.5px;
+            font-family: 'Space Mono', monospace; margin-bottom: 7px;
+            overflow: hidden; text-overflow: ellipsis; white-space: nowrap
+        }
+
+        .stbtn {
+            flex: 1; padding: 4px 2px; background: var(--inp); border: 1px solid var(--border);
+            border-radius: var(--r); color: var(--muted); cursor: pointer;
+            font-family: 'IBM Plex Mono', monospace; font-size: 10px; transition: all .15s
+        }
+
+        .stbtn.on { border-color: var(--accent); color: var(--accent); background: rgba(200, 255, 0, .08) }
+
+        /* ===== THEMES ===== */
+        .thm { border: 1px solid var(--border); border-radius: var(--r); padding: 7px; margin-bottom: 6px; background: var(--inp) }
+        .thm.def { border-color: rgba(200, 255, 0, .4) }
+
+        .thtop { display: flex; gap: 6px; align-items: center; margin-bottom: 6px }
+
+        .thumb {
+            width: 30px; height: 30px; object-fit: contain;
+            background: #fff; border-radius: 3px; flex-shrink: 0; border: 1px solid var(--border)
+        }
+
+        .ovr { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; align-items: center; margin-bottom: 3px }
+        .ovr .ok2 { font-size: 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text) }
+
+        #ovrl { max-height: 170px; overflow: auto; border: 1px solid var(--border); border-radius: var(--r); padding: 5px }
+        #ovrl::-webkit-scrollbar { width: 3px }
+        #ovrl::-webkit-scrollbar-thumb { background: var(--border) }
+
+        .empty {
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            width: 100%; padding: 36px 20px; text-align: center; color: var(--muted); gap: 7px
+        }
+
+        .empty .ei { font-size: 28px; opacity: .25 }
+        .empty strong { color: var(--text); font-size: 11px }
+        .empty p { font-size: 9px }
+
+        #prog {
+            display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, .9); z-index: 9999;
+            flex-direction: column; align-items: center; justify-content: center; gap: 12px
+        }
+
+        #prog.on { display: flex }
+
+        #pbw { width: 260px; height: 3px; background: var(--border); border-radius: 2px; overflow: hidden }
+        #pb { height: 100%; background: var(--accent); width: 0; transition: width .1s; border-radius: 2px }
+        #ptxt { font-family: 'Space Mono', monospace; font-size: 11px; color: var(--accent); letter-spacing: 1px }
+        #psub { font-size: 9px; color: var(--muted) }
+
+        #toast {
+            position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+            background: var(--panel); border: 1px solid var(--accent); color: var(--accent);
+            padding: 7px 16px; border-radius: var(--r); font-size: 9px; z-index: 99999;
+            display: none; box-shadow: 0 4px 20px rgba(0, 0, 0, .6); white-space: nowrap
+        }
+
+        .lc { box-shadow: 0 2px 8px rgba(0, 0, 0, .5); border-radius: 2px; flex-shrink: 0; overflow: hidden; background: #fff }
+        .lc canvas { display: block }
+
+        .empty { flex-shrink: 0 }
+
+        .colcombo.custom { border-left: 2px solid #ffb020; color: #ffcf80 }
+
+        #dragbtn {
+            margin-left: auto; background: var(--inp); border: 1px solid var(--border);
+            color: var(--muted); font-family: 'Space Mono', monospace; font-size: 8px;
+            letter-spacing: 1px; padding: 5px 10px; border-radius: var(--r); cursor: pointer;
+            transition: all .15s
+        }
+        #dragbtn:hover { border-color: var(--accent); color: var(--accent) }
+        #dragbtn.on { border-color: var(--accent); color: var(--accent); background: rgba(200,255,0,.1) }
+
+        #draghint {
+            display: none; width: 100%; padding: 7px 12px; font-size: 9px; color: var(--text);
+            background: rgba(200,255,0,.05); border-bottom: 1px solid var(--border); flex-shrink: 0
+        }
+
+        #draghint { display: none }
+        #draghint.show, #pv-label.editing #draghint { display: flex }
+        #draghint { align-items: center; gap: 8px; flex-wrap: wrap }
+        #draghint select { width: auto; min-width: 120px; padding: 3px 6px; font-size: 9px }
+        #draghint .edbtn {
+            background: var(--inp); border: 1px solid var(--border); color: var(--muted);
+            font-family: 'Space Mono', monospace; font-size: 8px; letter-spacing: .5px;
+            padding: 4px 9px; border-radius: 4px; cursor: pointer; transition: all .15s
+        }
+        #draghint .edbtn:hover { border-color: var(--accent); color: var(--accent) }
+
+        #pv-label.editing { align-content: flex-start; padding-top: 14px }
+
+        .edwrap { box-shadow: 0 4px 24px rgba(0,0,0,.7); }
+
+        .edel {
+            position: absolute; border: 1.5px solid rgba(200,255,0,.55); background: rgba(200,255,0,.06);
+            cursor: move; box-sizing: border-box; border-radius: 2px; touch-action: none;
+            transition: border-color .1s, background .1s
+        }
+        .edel:hover { border-color: var(--accent); background: rgba(200,255,0,.12) }
+        .edel.sel { border-color: #ffcf30; background: rgba(255,200,40,.16); z-index: 5 }
+        .edel[data-type="text"] { border-color: rgba(80,180,255,.6); background: rgba(80,180,255,.07) }
+        .edel[data-type="text"]:hover { border-color: #50b4ff; background: rgba(80,180,255,.14) }
+        .edel[data-type="text"].sel { border-color: #ffcf30; background: rgba(255,200,40,.16) }
+
+        .edlbl {
+            position: absolute; top: -13px; left: 0; font-size: 7px; line-height: 1;
+            font-family: 'Space Mono', monospace; color: #0a0a0a; background: var(--accent);
+            padding: 1px 4px; border-radius: 2px; white-space: nowrap; pointer-events: none;
+            max-width: 120px; overflow: hidden; text-overflow: ellipsis
+        }
+        .edel[data-type="text"] .edlbl { background: #50b4ff }
+        .edel.sel .edlbl { background: #ffcf30 }
+
+        .edrs {
+            position: absolute; width: 11px; height: 11px; background: var(--accent);
+            border: 1.5px solid #0a0a0a; border-radius: 50%; touch-action: none; z-index: 6
+        }
+        .edrs-r { right: -6px; top: 50%; transform: translateY(-50%); cursor: ew-resize }
+        .edrs-br { right: -6px; bottom: -6px; cursor: nwse-resize }
+
+        /* ===== TABLE-MODE EDITOR HANDLES ===== */
+        .edel[data-type="table"] { border-color: rgba(255, 140, 60, .6); background: rgba(255, 140, 60, .05) }
+        .edel[data-type="table"]:hover { border-color: #ff8c3c; background: rgba(255, 140, 60, .12) }
+        .edel[data-type="table"].sel { border-color: #ffcf30; background: rgba(255, 200, 40, .14) }
+        .edel[data-type="table"] .edlbl { background: #ff8c3c }
+        .edel[data-type="table"] .edrs { background: #ff8c3c }
+
+        .edcol {
+            position: absolute; cursor: col-resize; background: rgba(255, 140, 60, .5);
+            z-index: 8; border-radius: 2px; touch-action: none; transition: background .1s
+        }
+        .edcol:hover { background: #ff8c3c; box-shadow: 0 0 6px rgba(255, 140, 60, .8) }
+
+        .edrow {
+            position: absolute; cursor: row-resize; background: rgba(80, 180, 255, .45);
+            z-index: 7; border-radius: 2px; touch-action: none; transition: background .1s
+        }
+        .edrow:hover { background: #50b4ff; box-shadow: 0 0 6px rgba(80, 180, 255, .8) }
+
+        #tblbox { display: none }
+        #edmode { font-size: 8px; font-family: 'Space Mono', monospace; letter-spacing: .5px; color: #ff8c3c }
+
+        /* ===== CLICKABLE TABLE CELLS ===== */
+        .edel[data-type="table"] { z-index: auto }
+        .edel[data-type="table"].sel { z-index: auto }
+        .edel[data-type="table"] .edrs { z-index: 10 }
+
+        .edcell {
+            position: absolute; z-index: 5; box-sizing: border-box; cursor: pointer;
+            border: 1px solid transparent; border-radius: 1px; touch-action: none;
+            transition: background .1s, border-color .1s
+        }
+        .edcell:hover { background: rgba(200, 255, 0, .18); border-color: rgba(200, 255, 0, .7) }
+        .edcell.sel { background: rgba(255, 200, 40, .22); border-color: #ffcf30 }
+        .edcell[data-w="h"]:hover { background: rgba(255, 140, 60, .2); border-color: #ff8c3c }
+        .edcell[data-w="h"].sel { background: rgba(255, 200, 40, .22); border-color: #ffcf30 }
+
+        /* ===== FLOATING CELL INSPECTOR ===== */
+        #cellins {
+            display: none; position: fixed; z-index: 900; width: 254px;
+            background: var(--panel); border: 1px solid var(--accent); border-radius: 7px;
+            box-shadow: 0 12px 38px rgba(0, 0, 0, .8); padding: 9px
+        }
+        #cellins.on { display: block }
+
+        #cihd { display: flex; align-items: center; gap: 6px; margin-bottom: 8px }
+
+        #citl {
+            flex: 1; font-family: 'Space Mono', monospace; font-size: 7.5px; letter-spacing: 1px;
+            color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap
+        }
+
+        #cix {
+            background: none; border: none; color: var(--muted); cursor: pointer;
+            font-size: 12px; line-height: 1; padding: 0 2px
+        }
+        #cix:hover { color: var(--danger) }
+
+        #cellins .g2, #cellins .g4 { margin-bottom: 6px }
+        #cellins .cib { display: flex; gap: 4px }
+
+        #ciTIP { font-size: 7.5px; color: var(--muted); line-height: 1.5; margin-top: 6px }
+
+        #fbwrap {
+            border: 1px solid var(--border); border-radius: var(--r);
+            padding: 7px 7px 4px; margin-bottom: 6px; transition: border-color .15s
+        }
+
+        /* ===== DATA VIEW (Excel-style grid) ===== */
+        #pv-data { display: none; flex: 1; overflow: hidden; flex-direction: column; min-height: 0 }
+        #pv-data.on { display: flex }
+
+        #xbar {
+            display: none; align-items: center; gap: 6px; padding: 8px 12px; flex-wrap: wrap;
+            border-bottom: 1px solid var(--border); background: var(--panel); flex-shrink: 0
+        }
+
+        #xq { max-width: 190px; flex: 1; min-width: 110px }
+
+        #xinfo { font-size: 8px; color: var(--muted); margin-left: auto; font-family: 'Space Mono', monospace; letter-spacing: .5px }
+
+        #xtw { flex: 1; overflow: auto; display: none; background: var(--bg) }
+
+        .xt { border-collapse: separate; border-spacing: 0; font-size: 9.5px; min-width: 100% }
+
+        .xt th, .xt td {
+            border-right: 1px solid var(--border); border-bottom: 1px solid var(--border);
+            padding: 4px 9px; white-space: nowrap; max-width: 230px;
+            overflow: hidden; text-overflow: ellipsis; text-align: left
+        }
+
+        .xt thead th {
+            position: sticky; top: 0; z-index: 3; background: var(--card); color: var(--accent);
+            font-family: 'Space Mono', monospace; font-size: 7.5px; letter-spacing: .5px; height: 26px
+        }
+
+        .xt thead tr.xfr th { top: 26px; background: var(--panel); padding: 3px 4px; height: auto }
+
+        .xf { padding: 3px 6px; font-size: 8.5px; min-width: 70px }
+
+        .xc { width: 32px; min-width: 32px; text-align: center !important }
+
+        .xt tbody tr { background: var(--bg); color: var(--text); cursor: pointer }
+        .xt tbody tr:nth-child(even) { background: #121212 }
+        .xt tbody tr:hover { background: #1b1b12 }
+        .xt tbody tr.xon { background: rgba(200, 255, 0, .07) }
+        .xt tbody tr.xon:nth-child(even) { background: rgba(200, 255, 0, .1) }
+        .xt tbody td:first-child input { accent-color: var(--accent) }
+
+        /* light view — same accent family, paper background */
+        #pv-data.light #xtw { background: #f6f6f1 }
+        #pv-data.light .xt th, #pv-data.light .xt td { border-color: #ddddd2 }
+        #pv-data.light .xt thead th { background: #e9efcf; color: #5a7000 }
+        #pv-data.light .xt thead tr.xfr th { background: #f1f1ea }
+        #pv-data.light .xf { background: #fff; border-color: #ccccc0; color: #222 }
+        #pv-data.light .xt tbody tr { background: #fff; color: #232323 }
+        #pv-data.light .xt tbody tr:nth-child(even) { background: #f6f6ef }
+        #pv-data.light .xt tbody tr:hover { background: #eef3d5 }
+        #pv-data.light .xt tbody tr.xon { background: #e4efc2 }
+        #pv-data.light .xt tbody tr.xon:nth-child(even) { background: #dfecb8 }
+
+        /* ===== RESPONSIVE — phones & narrow windows ===== */
+        @media (max-width: 860px) {
+            html, body { overflow: auto; height: auto }
+            #app { height: auto; min-height: 100vh }
+            #hdr { position: sticky; top: 0; z-index: 500; flex-wrap: wrap; height: auto; min-height: 46px; padding: 6px 10px }
+            #body { flex-direction: column; overflow: visible; flex: none }
+            #left {
+                width: 100%; min-width: 0; max-width: 100%;
+                overflow: visible; border-right: none;
+                border-bottom: 1px solid var(--border)
+            }
+            #right { min-height: 60vh; overflow: visible }
+            #pv-label, #pv-page { overflow: visible; padding: 12px; justify-content: center }
+            #pv-data { overflow: visible }
+            #xtw { max-height: 72vh }
+            .btg { grid-template-columns: repeat(3, 1fr) }
+            .g4 { grid-template-columns: 1fr 1fr }
+        }
+    </style>
+</head>
+
+<body>
+    <div id="app">
+
+        <!-- HEADER -->
+        <div id="hdr">
+            <div id="htitle">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                    <rect x="2" y="2" width="3" height="20" />
+                    <rect x="7" y="2" width="1" height="20" />
+                    <rect x="10" y="2" width="2" height="20" />
+                    <rect x="14" y="2" width="1" height="20" />
+                    <rect x="17" y="2" width="3" height="20" />
+                </svg>
+                CODE
+                <span class="ver">STUDIO v2</span>
+            </div>
+            <div id="hright">
+                <div id="rc">Rows: <b id="rcv">0</b></div>
+                <button class="cbtn" onclick="resetAll()" title="Clear saved settings, themes &amp; connections">⟲ RESET</button>
+                <button id="genbtn" disabled onclick="genPDF()">
+                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                    GENERATE PDF
+                </button>
+            </div>
+        </div>
+
+        <!-- BODY -->
+        <div id="body">
+
+            <!-- LEFT PANEL -->
+            <div id="left">
+
+                <!-- 1. DATA SOURCE -->
+                <div class="sec" id="s1">
+                    <div class="sh2" onclick="tog('s1')">
+                        <div class="stitle"><span class="sn">1</span>DATA SOURCE</div>
+                        <div class="smeta">File · Google Sheets <span class="chev o">▼</span></div>
+                    </div>
+                    <div class="sb" id="s1b">
+                        <div class="dstabs">
+                            <div class="dstab on" id="dst-file" onclick="dsTab('file')">📂 FILE UPLOAD</div>
+                            <div class="dstab" id="dst-gs" onclick="dsTab('gs')">🔗 GOOGLE SHEETS</div>
+                        </div>
+
+                        <!-- FILE PANEL -->
+                        <div class="dsp on" id="dsp-file">
+                            <div id="dz">
+                                <input type="file" id="finp" accept=".xlsx,.xls,.csv" onchange="loadFile(this.files[0])">
+                                <span class="di">📂</span>
+                                Drop <strong>Excel / CSV</strong> or click to browse
+                            </div>
+                            <button class="tplbtn" onclick="dlTpl()">⬇ Download Sample Template</button>
+                        </div>
+
+                        <!-- GOOGLE SHEETS PANEL -->
+                        <div class="dsp" id="dsp-gs">
+                            <div class="note">Connect any Google Sheet via a tiny Apps Script Web App. One-time setup per
+                                spreadsheet — saved connections are remembered for next time.</div>
+                            <div id="connl"></div>
+                            <div class="g2" style="margin-top:6px">
+                                <div class="fg"><label>CONNECTION NAME</label><input type="text" id="gsname" placeholder="e.g. Master Inventory"></div>
+                                <div class="fg"><label>WEB APP URL ( …/exec )</label><input type="text" id="gsurl" placeholder="https://script.google.com/macros/s/…/exec"></div>
+                            </div>
+                            <button class="cbtn acc" style="width:100%;padding:6px" onclick="addConn()">＋ SAVE &amp; CONNECT</button>
+
+                            <div id="gspick" style="display:none">
+                                <div class="sh">SELECT SHEET (TAB) — <span id="gsssname" style="color:var(--accent)"></span></div>
+                                <div style="display:flex;gap:5px">
+                                    <select id="gssheets" style="flex:1" onchange="showSheetMeta()"></select>
+                                    <button class="cbtn acc" onclick="loadSheetData()">LOAD ⬇</button>
+                                </div>
+                                <div id="gsmeta" style="font-size:8px;color:var(--muted);margin-top:5px;line-height:1.5"></div>
+                            </div>
+
+                            <div class="sh" style="cursor:pointer;user-select:none" onclick="togHelp()">
+                                <span id="gshchev">▾</span> HOW TO CONNECT (ONE-TIME SETUP PER SHEET)
+                            </div>
+                            <div id="gshelp" style="display:block">
+                                <ol>
+                                    <li>Open your Google Sheet → <b>Extensions → Apps Script</b></li>
+                                    <li>Delete any code there, <b>paste the script below</b>, save</li>
+                                    <li><b>Deploy → New deployment</b> → type: <b>Web app</b></li>
+                                    <li>Execute as: <b>Me</b> · Who has access: <b>Anyone</b></li>
+                                    <li>Authorize → copy the <b>Web App URL</b> (ends in <b>/exec</b>) → paste above</li>
+                                </ol>
+                                <div id="gswrap">
+                                    <button id="gscopy" onclick="copyGS()" title="Copy script">
+                                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                            <rect x="9" y="9" width="13" height="13" rx="2" />
+                                            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                                        </svg>
+                                    </button>
+                                    <pre id="gscode"></pre>
+                                </div>
+                                <button class="cbtn" style="width:100%" onclick="copyGS()">⧉ COPY SCRIPT</button>
+                                <div style="font-size:8px;color:var(--muted);margin-top:5px">Tip: if you edit the script later, use
+                                    Deploy → Manage deployments → ✎ → New version (the URL stays the same).</div>
+                            </div>
+                        </div>
+
+                        <div id="fi">
+                            <span>📄</span><span id="fin"></span><span id="fir"></span>
+                        </div>
+                        <div class="dtw" id="dtw">
+                            <table class="dt">
+                                <thead id="dth"></thead>
+                                <tbody id="dtbd"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. FIELD MAPPING -->
+                <div class="sec" id="s2">
+                    <div class="sh2" onclick="tog('s2')">
+                        <div class="stitle"><span class="sn">2</span>FIELD MAPPING</div>
+                        <div class="smeta">Labels · Style <span class="chev o">▼</span></div>
+                    </div>
+                    <div class="sb" id="s2b">
+                        <div class="note">Rename printed headers, then pick a data column <b>or type any custom value</b> in the COLUMN box (prefix with <b>=</b> to force a literal). Tick fields to style them together; drag ⠿ to reorder.<br>Every row below becomes a printed line (Flow mode) or a <b>table row: HEADER ▏ VALUE</b> (Table mode — §4).</div>
+                        <div class="g2" style="margin-bottom:7px">
+                            <div class="fg"><label>PANEL BORDER (UI ONLY)</label>
+                                <select id="fbStyle" onchange="applyFB()">
+                                    <option value="none">None</option>
+                                    <option value="solid" selected>Solid</option>
+                                    <option value="dashed">Dashed</option>
+                                    <option value="dotted">Dotted</option>
+                                </select>
+                            </div>
+                            <div class="fg"><label>PANEL BORDER COLOR</label>
+                                <input type="color" id="fbColor" value="#c8ff00" oninput="applyFB()">
+                            </div>
+                        </div>
+                        <div id="fbwrap">
+                            <div class="fhr">
+                                <span></span>
+                                <input type="checkbox" class="fchk" id="fchkAll" onchange="selAll(this.checked)" title="Select all">
+                                <span>PRINT LABEL</span><span>COLUMN</span><span></span>
+                            </div>
+                            <div id="frs"></div>
+                        </div>
+                        <button id="adf" onclick="addFld()">+ Add custom field</button>
+
+                        <!-- MULTI-FIELD STYLE EDITOR -->
+                        <div id="sted">
+                            <div id="stedh">STYLING 0 FIELDS</div>
+                            <div class="g2">
+                                <div class="fg"><label>FONT</label>
+                                    <select id="stFF" onchange="applyStyle('ff',this.value)"></select>
+                                </div>
+                                <div class="fg"><label>SIZE (PT)</label>
+                                    <input type="number" id="stSZ" min="3" max="40" step="0.5" placeholder="inherit" onchange="applyStyle('sz',this.value)">
+                                </div>
+                            </div>
+                            <div class="g2">
+                                <div class="fg"><label>BOLD / ITALIC</label>
+                                    <div style="display:flex;gap:4px">
+                                        <button class="stbtn" id="stB" onclick="toggleStyle('b')"><b>B</b></button>
+                                        <button class="stbtn" id="stI" onclick="toggleStyle('i')"><i>I</i></button>
+                                    </div>
+                                </div>
+                                <div class="fg"><label>TEXT COLOR</label>
+                                    <input type="color" id="stCOL" value="#000000" oninput="applyStyle('col',this.value)">
+                                </div>
+                            </div>
+                            <div class="g2" style="margin-bottom:0">
+                                <div class="fg"><label>ALIGN</label>
+                                    <div style="display:flex;gap:4px">
+                                        <button class="stbtn" id="stAL_left" onclick="applyStyle('al','left')">⫷ L</button>
+                                        <button class="stbtn" id="stAL_center" onclick="applyStyle('al','center')">≡ C</button>
+                                        <button class="stbtn" id="stAL_right" onclick="applyStyle('al','right')">R ⫸</button>
+                                    </div>
+                                </div>
+                                <div class="fg"><label>&nbsp;</label>
+                                    <button class="cbtn" style="width:100%;padding:5px" onclick="resetStyle()">↺ RESET TO DEFAULT</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3. BARCODE TYPE -->
+                <div class="sec" id="s3">
+                    <div class="sh2" onclick="tog('s3')">
+                        <div class="stitle"><span class="sn">3</span>BARCODE / QR TYPE</div>
+                        <div class="smeta">Formats <span class="chev o">▼</span></div>
+                    </div>
+                    <div class="sb" id="s3b">
+                        <div class="btg" id="btg"></div>
+                        <div class="sh">BARCODE STYLE</div>
+                        <div class="sr">
+                            <div>
+                                <div class="sl">BAR WIDTH (PX)</div><input type="range" id="rBW" min="1" max="5" step="0.5" value="2.5" oninput="setSV('rBW','vBW','');rp()">
+                            </div>
+                            <span class="sv" id="vBW">2.5</span>
+                        </div>
+                        <div class="sr">
+                            <div>
+                                <div class="sl">BAR HEIGHT % (of label inner height)</div><input type="range" id="rBH" min="20" max="70" step="1" value="40" oninput="setSV('rBH','vBH','%');rp()">
+                            </div>
+                            <span class="sv" id="vBH">40%</span>
+                        </div>
+                        <div class="tr2">
+                            <span class="tl">Show code text below barcode</span>
+                            <label class="tog"><input type="checkbox" id="tgST" checked onchange="rp();save()"><span class="tok"></span><span class="tob"></span></label>
+                        </div>
+                        <div class="g2">
+                            <div class="fg"><label>CODE TEXT PT (0 = AUTO)</label>
+                                <input type="number" id="BCTS" value="0" min="0" max="40" step="0.5" onchange="rp();save()">
+                            </div>
+                            <div class="fg"><label>&nbsp;</label>
+                                <div style="font-size:8px;color:var(--muted);padding-top:6px">Size of the human-readable code printed under the bars.</div>
+                            </div>
+                        </div>
+                        <div class="tr2">
+                            <span class="tl">Label border</span>
+                            <label class="tog"><input type="checkbox" id="tgLB" onchange="rp();save()"><span class="tok"></span><span class="tob"></span></label>
+                        </div>
+                        <div class="tr2">
+                            <span class="tl">White box behind barcode (max scan contrast — hides background there)</span>
+                            <label class="tog"><input type="checkbox" id="tgWB" onchange="rp();save()"><span class="tok"></span><span class="tob"></span></label>
+                        </div>
+
+                        <div class="sh">CENTER LOGO (QR &amp; BARCODE)</div>
+                        <div class="tr2">
+                            <span class="tl">Show logo in the center of the code</span>
+                            <label class="tog"><input type="checkbox" id="tgLG" onchange="rp();save()"><span class="tok"></span><span class="tob"></span></label>
+                        </div>
+                        <div style="display:flex;gap:5px;align-items:center;margin-bottom:7px">
+                            <img id="lgthumb" class="thumb" style="display:none">
+                            <button class="cbtn" style="flex:1" onclick="document.getElementById('lginp').click()">⬆ UPLOAD LOGO</button>
+                            <button class="cbtn" id="lgclr" style="display:none" onclick="clearLogo()">✕</button>
+                            <input type="file" id="lginp" accept="image/*,.pdf,.svg,.jpg,.jpeg,.png,.webp,.gif,.bmp" style="display:none" onchange="setLogo(this.files[0]);this.value=''">
+                        </div>
+                        <div class="g2">
+                            <div class="fg"><label>LOGO SIZE (% OF CODE)</label>
+                                <input type="number" id="LGS" value="28" min="8" max="45" step="1" onchange="rp();save()">
+                            </div>
+                            <div class="fg"><label>LOGO SHAPE</label>
+                                <select id="LGSH" onchange="rp();save()">
+                                    <option value="square">Square</option>
+                                    <option value="rounded">Rounded Square</option>
+                                    <option value="circle">Circle</option>
+                                    <option value="rectangle">Rectangle</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="tr2">
+                            <span class="tl">Recolor logo (tint to a single color)</span>
+                            <label class="tog"><input type="checkbox" id="tgLGC" onchange="tintLogo();rp();save()"><span class="tok"></span><span class="tob"></span></label>
+                        </div>
+                        <div class="g2">
+                            <div class="fg"><label>LOGO COLOR</label>
+                                <input type="color" id="LGCOL" value="#000000" oninput="tintLogo();rp();save()">
+                            </div>
+                            <div class="fg"><label>TINT MODE</label>
+                                <select id="LGCM" onchange="tintLogo();rp();save()">
+                                    <option value="shape">Whole shape → color</option>
+                                    <option value="dark">Only dark parts → color</option>
+                                    <option value="light">Only light parts → color</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div style="font-size:8px;color:var(--muted);line-height:1.5">Recolor works on JPG, JPEG, PNG, WEBP, GIF, BMP, SVG &amp; PDF. "Whole shape" recolors every visible pixel (best for solid/silhouette logos); "dark/light parts" keeps the rest. Turn off to keep the original colors.</div>
+                        <div style="height:5px"></div>
+                        <div style="font-size:8px;color:var(--muted);line-height:1.5">Tip: keep logo ≤ 30% so the code still scans. QR auto-switches to high error-correction when a logo is on.</div>
+                    </div>
+                </div>
+
+                <!-- 4. LABEL DESIGN -->
+                <div class="sec" id="s4">
+                    <div class="sh2" onclick="tog('s4')">
+                        <div class="stitle"><span class="sn">4</span>LABEL DESIGN</div>
+                        <div class="smeta">Size · Font · Background <span class="chev o">▼</span></div>
+                    </div>
+                    <div class="sb" id="s4b">
+                        <div class="sh">LABEL LAYOUT MODE</div>
+                        <div class="g2">
+                            <div class="fg"><label>MODE</label>
+                                <select id="LMODE" onchange="modeUI();rp();save()">
+                                    <option value="flow">Flow — stacked text lines</option>
+                                    <option value="table">Table — HEADER ▏ VALUE grid ✦</option>
+                                </select>
+                            </div>
+                            <div class="fg"><label>&nbsp;</label>
+                                <button class="cbtn acc" style="width:100%;padding:5px" onclick="tablePreset()">⊞ SAMPLE TABLE PRESET</button>
+                            </div>
+                        </div>
+                        <div class="tr2">
+                            <span class="tl">Print the SKU field's header too (<b>SKU Code: HAEY…</b> instead of bare code)</span>
+                            <label class="tog"><input type="checkbox" id="tgSKL" onchange="rp();save()"><span class="tok"></span><span class="tob"></span></label>
+                        </div>
+
+                        <div class="sh">LABEL SIZE (MM)</div>
+                        <div class="g4">
+                            <div class="fg"><label>WIDTH</label><input type="number" id="LW" value="76" min="10" max="300" onchange="rp();save()"></div>
+                            <div class="fg"><label>HEIGHT</label><input type="number" id="LH" value="37" min="5" max="200" onchange="rp();save()"></div>
+                            <div class="fg"><label>PAD H</label><input type="number" id="LPH" value="2" min="0" max="15" onchange="rp();save()"></div>
+                            <div class="fg"><label>PAD V</label><input type="number" id="LPV" value="2" min="0" max="15" onchange="rp();save()"></div>
+                        </div>
+                        <div class="tr2">
+                            <span class="tl">Auto-fit text to label (shrink + wrap to 2 lines)</span>
+                            <label class="tog"><input type="checkbox" id="tgAF" checked onchange="rp();save()"><span class="tok"></span><span class="tob"></span></label>
+                        </div>
+                        <div class="g2">
+                            <div class="fg"><label>SAFE MARGIN — UNUSED EDGE (MM)</label>
+                                <input type="number" id="LSM" value="1" min="0" max="20" step="0.5" onchange="rp();save()">
+                            </div>
+                            <div class="fg"><label>&nbsp;</label>
+                                <button class="cbtn" style="width:100%;padding:5px" onclick="resetPositions()">↺ RESET LAYOUTS</button>
+                            </div>
+                        </div>
+                        <div class="sh">TYPOGRAPHY (GLOBAL DEFAULTS)</div>
+                        <div class="g4">
+                            <div class="fg"><label>SKU PT</label><input type="number" id="LSF" value="7" min="4" max="18" step="0.5" onchange="rp();save()"></div>
+                            <div class="fg"><label>DETAIL PT</label><input type="number" id="LDF" value="6" min="4" max="14" step="0.5" onchange="rp();save()"></div>
+                            <div class="fg"><label>LINE SP.</label><input type="number" id="LLS" value="0.2" min="0" max="5" step="0.1" onchange="rp();save()"></div>
+                            <div class="fg"><label>BC GAP</label><input type="number" id="LBG" value="0.5" min="0" max="8" step="0.1" onchange="rp();save()"></div>
+                        </div>
+                        <div class="g2">
+                            <div class="fg"><label>FONT FAMILY (DEFAULT)</label>
+                                <select id="LFF" onchange="rp();save()"></select>
+                            </div>
+                            <div class="fg"><label>BARCODE COLOR</label>
+                                <input type="color" id="BCC" value="#000000" oninput="rp();save()">
+                            </div>
+                        </div>
+                        <div class="g2">
+                            <div class="fg"><label>LABEL BORDER COLOR</label>
+                                <input type="color" id="LBCC" value="#b4b4b4" oninput="rp();save()">
+                            </div>
+                            <div class="fg"><label>&nbsp;</label>
+                                <div style="font-size:8px;color:var(--muted);padding-top:6px">Turn on "Label border" in section 3 to use this.</div>
+                            </div>
+                        </div>
+                        <div class="sh">LAYOUT</div>
+                        <div class="g2">
+                            <div class="fg"><label>BARCODE POSITION</label>
+                                <select id="LBP" onchange="rp();save()">
+                                    <option value="top">Barcode Top, Text Below</option>
+                                    <option value="bottom">Text Top, Barcode Below</option>
+                                </select>
+                            </div>
+                            <div class="fg"><label>TEXT ALIGN (DEFAULT)</label>
+                                <select id="LTA" onchange="rp();save()">
+                                    <option value="left">Left</option>
+                                    <option value="center">Center</option>
+                                    <option value="right">Right</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- ===== TABLE MODE CONTROLS ===== -->
+                        <div id="tblbox">
+                            <div class="sh">TABLE FORMAT</div>
+                            <div class="note" style="font-size:8.5px">Each mapped field = one table row: <b>HEADER ▏ VALUE</b>. Header text comes from the PRINT LABEL box in §2, value from the COLUMN box. Turn on <b>EDIT LAYOUT</b> (top-right of the preview) to drag the table, the column split, every row height and the barcode right on the canvas.</div>
+                            <div class="g4">
+                                <div class="fg"><label>HEADER COL %</label><input type="number" id="TLC" value="30" min="0" max="90" step="1" onchange="rp();save()"></div>
+                                <div class="fg"><label>CELL PAD MM</label><input type="number" id="TRP" value="0.8" min="0" max="8" step="0.1" onchange="rp();save()"></div>
+                                <div class="fg"><label>MIN ROW MM</label><input type="number" id="TRH" value="0" min="0" max="40" step="0.5" onchange="rp();save()"></div>
+                                <div class="fg"><label>MAX LINES</label><input type="number" id="TML" value="3" min="1" max="8" step="1" onchange="rp();save()"></div>
+                            </div>
+
+                            <div class="sh">TABLE BORDER (PRINTED ON THE LABEL)</div>
+                            <div class="g4">
+                                <div class="fg"><label>STYLE</label>
+                                    <select id="TBS" onchange="rp();save()">
+                                        <option value="solid" selected>Solid</option>
+                                        <option value="dashed">Dashed</option>
+                                        <option value="dotted">Dotted</option>
+                                        <option value="none">None</option>
+                                    </select>
+                                </div>
+                                <div class="fg"><label>THICKNESS MM</label><input type="number" id="TBW" value="0.25" min="0.05" max="3" step="0.05" onchange="rp();save()"></div>
+                                <div class="fg"><label>LINE COLOR</label><input type="color" id="TBCOL" value="#000000" oninput="rp();save()"></div>
+                                <div class="fg"><label>CORNER MM</label><input type="number" id="TBR" value="0" min="0" max="10" step="0.2" onchange="rp();save()"></div>
+                            </div>
+                            <div class="tr2">
+                                <span class="tl">Outer border box</span>
+                                <label class="tog"><input type="checkbox" id="tgTOB" checked onchange="rp();save()"><span class="tok"></span><span class="tob"></span></label>
+                            </div>
+                            <div class="tr2">
+                                <span class="tl">Inner grid lines (row + column dividers)</span>
+                                <label class="tog"><input type="checkbox" id="tgTGL" checked onchange="rp();save()"><span class="tok"></span><span class="tob"></span></label>
+                            </div>
+
+                            <div class="sh">HEADER COLUMN</div>
+                            <div class="g4">
+                                <div class="fg"><label>HEADER PT</label><input type="number" id="TLF" value="6" min="3" max="24" step="0.5" onchange="rp();save()"></div>
+                                <div class="fg"><label>ALIGN</label>
+                                    <select id="TLA" onchange="rp();save()">
+                                        <option value="left">Left</option>
+                                        <option value="center" selected>Center</option>
+                                        <option value="right">Right</option>
+                                    </select>
+                                </div>
+                                <div class="fg"><label>TEXT COLOR</label><input type="color" id="TLCOL" value="#000000" oninput="rp();save()"></div>
+                                <div class="fg"><label>CELL FILL</label><input type="color" id="TLBG" value="#efefef" oninput="rp();save()"></div>
+                            </div>
+                            <div class="g2">
+                                <div class="fg"><label>HEADER FONT</label>
+                                    <select id="TLFF" onchange="rp();save()"></select>
+                                </div>
+                                <div class="fg"><label>VALUE V-ALIGN</label>
+                                    <select id="TVA" onchange="rp();save()">
+                                        <option value="middle" selected>Middle</option>
+                                        <option value="top">Top</option>
+                                        <option value="bottom">Bottom</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="tr2">
+                                <span class="tl">Bold header column</span>
+                                <label class="tog"><input type="checkbox" id="tgTLB" checked onchange="rp();save()"><span class="tok"></span><span class="tob"></span></label>
+                            </div>
+                            <div class="tr2">
+                                <span class="tl">Shade header column with CELL FILL</span>
+                                <label class="tog"><input type="checkbox" id="tgTLBG" onchange="rp();save()"><span class="tok"></span><span class="tob"></span></label>
+                            </div>
+                            <div class="tr2">
+                                <span class="tl">White fill behind the whole table (hides watermark under it)</span>
+                                <label class="tog"><input type="checkbox" id="tgTWB" onchange="rp();save()"><span class="tok"></span><span class="tob"></span></label>
+                            </div>
+
+                            <div class="sh">CONTENT UNDER THE TABLE — BARCODE BLOCK</div>
+                            <div class="g4">
+                                <div class="fg"><label>GAP MM</label><input type="number" id="TBG" value="0" min="0" max="20" step="0.1" onchange="rp();save()"></div>
+                                <div class="fg"><label>CODE H %</label><input type="number" id="TCH" value="30" min="5" max="80" step="1" onchange="rp();save()"></div>
+                                <div class="fg"><label>SIDE PAD MM</label><input type="number" id="TCP" value="0" min="0" max="30" step="0.5" onchange="rp();save()"></div>
+                                <div class="fg"><label>&nbsp;</label>
+                                    <button class="cbtn" style="width:100%;padding:5px" onclick="resetPositions()" title="Drop canvas edits for this label">↺ RESET</button>
+                                </div>
+                            </div>
+                            <div style="font-size:8px;color:var(--muted);line-height:1.5;margin-bottom:7px">Code H % is measured against the label's inner height. Text size under the bars = <b>CODE TEXT PT</b> in §3. Use <b>BARCODE POSITION</b> above to flip the barcode above/below the table. Any drag you do on the canvas overrides these numbers for that one label — use <b>⎘ APPLY TO ALL</b> to push it to every label.</div>
+                        </div>
+
+                        <div class="sh">BACKGROUND / WATERMARK THEMES</div>
+                        <div id="thms"></div>
+                        <button class="dashbtn" onclick="document.getElementById('thinp').click()">＋ NEW THEME — UPLOAD IMAGE</button>
+                        <input type="file" id="thinp" accept="image/*" style="display:none" onchange="addTheme(this.files[0]);this.value=''">
+                        <div class="g2" style="margin-top:7px">
+                            <div class="fg"><label>DEFAULT THEME (ALL LABELS)</label>
+                                <select id="thDef" onchange="ASSIGN.def=this.value;renderThemes();rp();save()"></select>
+                            </div>
+                            <div class="fg"><label>&nbsp;</label>
+                                <button class="cbtn" style="width:100%;padding:5px" onclick="clearOverrides()">CLEAR ALL OVERRIDES</button>
+                            </div>
+                        </div>
+                        <div class="sh">PER-LABEL BACKGROUND OVERRIDES (BY CODE)</div>
+                        <input type="text" id="ovq" placeholder="🔍 filter codes…" oninput="renderOvr()" style="margin-bottom:5px">
+                        <div id="ovrl"><div style="font-size:8.5px;color:var(--muted);padding:4px">Load data to assign a theme per unique code.</div></div>
+                    </div>
+                </div>
+
+                <!-- 5. PDF LAYOUT -->
+                <div class="sec" id="s5">
+                    <div class="sh2" onclick="tog('s5')">
+                        <div class="stitle"><span class="sn">5</span>PDF LAYOUT</div>
+                        <div class="smeta">Orientation · Grid · Margins <span class="chev o">▼</span></div>
+                    </div>
+                    <div class="sb" id="s5b">
+                        <div class="sh">SAVED LAYOUTS (PRESETS)</div>
+                        <div style="display:flex;gap:5px;margin-bottom:8px">
+                            <select id="lpsel" style="flex:1" onchange="applyLayout(this.value)"></select>
+                            <button class="cbtn acc" onclick="saveLayout()" title="Save current layout as a preset">＋ SAVE</button>
+                            <button class="cbtn" onclick="delLayout()" title="Delete selected preset">✕</button>
+                        </div>
+                        <div class="sh">PAGE</div>
+                        <div class="g2">
+                            <div class="fg"><label>ORIENTATION</label>
+                                <select id="POR" onchange="rp();save()">
+                                    <option value="landscape">Landscape ↔</option>
+                                    <option value="portrait">Portrait ↕</option>
+                                </select>
+                            </div>
+                            <div class="fg"><label>PAGE SIZE</label>
+                                <select id="PSZ" onchange="rp();save()">
+                                    <option value="roll">Thermal Roll (1/pg) ✦</option>
+                                    <option value="a4" selected>A4</option>
+                                    <option value="a3">A3</option>
+                                    <option value="letter">Letter</option>
+                                    <option value="legal">Legal</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="sh">GRID (IGNORED FOR ROLL)</div>
+                        <div class="g4">
+                            <div class="fg"><label>PER ROW</label><input type="number" id="PPR" value="1" min="1" max="10" onchange="rp();save()"></div>
+                            <div class="fg"><label>ROWS/PG</label><input type="number" id="PRP" value="1" min="1" max="20" onchange="rp();save()"></div>
+                            <div class="fg"><label>GAP H</label><input type="number" id="PGH" value="2" min="0" max="20" step="0.5" onchange="rp();save()"></div>
+                            <div class="fg"><label>GAP V</label><input type="number" id="PGV" value="3" min="0" max="20" step="0.5" onchange="rp();save()"></div>
+                        </div>
+                        <div class="sh">MARGINS (MM)</div>
+                        <div class="g4">
+                            <div class="fg"><label>TOP</label><input type="number" id="PMT" value="10" min="0" max="50" step="0.5" onchange="rp();save()"></div>
+                            <div class="fg"><label>BOTTOM</label><input type="number" id="PMB" value="10" min="0" max="50" step="0.5" onchange="rp();save()"></div>
+                            <div class="fg"><label>LEFT</label><input type="number" id="PML" value="10" min="0" max="50" step="0.5" onchange="rp();save()"></div>
+                            <div class="fg"><label>RIGHT</label><input type="number" id="PMR" value="10" min="0" max="50" step="0.5" onchange="rp();save()"></div>
+                        </div>
+                    </div>
+                </div>
+
+            </div><!-- /left -->
+
+            <!-- RIGHT PREVIEW -->
+            <div id="right">
+                <div id="tabs">
+                    <div class="tab on" id="tl" onclick="switchTab('label')">LABEL VIEW <span class="tn" id="tnl">0</span></div>
+                    <div class="tab" id="tp" onclick="switchTab('page')">PAGE LAYOUT <span class="tn" id="tnp">0 pg</span></div>
+                    <div class="tab" id="td" onclick="switchTab('data')">DATA VIEW <span class="tn" id="tnd">0</span></div>
+                    <button id="dragbtn" onclick="toggleDrag()">✦ EDIT LAYOUT</button>
+                </div>
+                <div id="pv-label" class="on">
+                    <div id="draghint">
+                        <span>✦ EDITING</span>
+                        <select id="edpick" onchange="edPick(this.value)" title="Choose which code to edit"></select>
+                        <span id="edmode">≡ FLOW MODE</span>
+                        <span id="edhint" style="font-size:8px;color:var(--muted)">drag boxes · grab ● to resize</span>
+                        <button class="edbtn" onclick="applyLayoutToAll()">⎘ APPLY TO ALL</button>
+                        <button class="edbtn" onclick="resetPositions()">↺ RESET THIS</button>
+                    </div>
+                    <div class="empty" id="eml">
+                        <div class="ei">⬆</div>
+                        <strong>Upload a file or connect a Google Sheet to begin</strong>
+                        <p>Label previews appear here after loading data</p>
+                    </div>
+                </div>
+                <div id="pv-page">
+                    <div class="empty" id="emp">
+                        <div class="ei">📄</div>
+                        <strong>Switch to Page Layout tab</strong>
+                        <p>See exact PDF page layout after loading data</p>
+                    </div>
+                </div>
+                <div id="pv-data">
+                    <div class="empty" id="xempty">
+                        <div class="ei">▦</div>
+                        <strong>No data loaded yet</strong>
+                        <p>Upload a file or load a Google Sheet — the full table appears here with filters and row selection</p>
+                    </div>
+                    <div id="xbar">
+                        <input type="text" id="xq" placeholder="🔍 search all columns…" oninput="xQ(this.value)">
+                        <button class="cbtn" onclick="xAll(true)">✓ ALL</button>
+                        <button class="cbtn" onclick="xAll(false)">✕ NONE</button>
+                        <button class="cbtn" id="xlt" onclick="xLight()">☀ LIGHT</button>
+                        <span id="xinfo"></span>
+                    </div>
+                    <div id="xtw">
+                        <table class="xt">
+                            <thead id="xth"></thead>
+                            <tbody id="xtb"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+        </div><!-- /body -->
+    </div><!-- /app -->
+
+    <div id="prog">
+        <div id="ptxt">GENERATING PDF…</div>
+        <div id="pbw">
+            <div id="pb"></div>
+        </div>
+        <div id="psub"></div>
+    </div>
+
+    <div id="cellins">
+        <div id="cihd">
+            <span id="citl">CELL</span>
+            <button id="cix" onclick="cellClose()" title="Close">✕</button>
+        </div>
+        <div class="fg" style="margin-bottom:6px">
+            <label id="ciTXTL">TEXT</label>
+            <input type="text" id="ciTXT" list="colsDL" onchange="cellSet('txt',this.value)">
+        </div>
+        <div class="g2">
+            <div class="fg"><label>FONT</label><select id="ciFF" onchange="cellSet('ff',this.value)"></select></div>
+            <div class="fg"><label>SIZE (PT)</label><input type="number" id="ciSZ" min="2" max="60" step="0.5" placeholder="inherit" onchange="cellSet('sz',this.value)"></div>
+        </div>
+        <div class="g2">
+            <div class="fg"><label>BOLD / ITALIC</label>
+                <div class="cib">
+                    <button class="stbtn" id="ciB" onclick="cellTog('b')"><b>B</b></button>
+                    <button class="stbtn" id="ciI" onclick="cellTog('i')"><i>I</i></button>
+                </div>
+            </div>
+            <div class="fg"><label>TEXT COLOR</label><input type="color" id="ciCOL" oninput="cellSet('col',this.value)"></div>
+        </div>
+        <div class="g2">
+            <div class="fg"><label>H-ALIGN</label>
+                <div class="cib">
+                    <button class="stbtn" id="ciAL_left" onclick="cellSet('al','left')">⫷</button>
+                    <button class="stbtn" id="ciAL_center" onclick="cellSet('al','center')">≡</button>
+                    <button class="stbtn" id="ciAL_right" onclick="cellSet('al','right')">⫸</button>
+                </div>
+            </div>
+            <div class="fg"><label>V-ALIGN</label>
+                <div class="cib">
+                    <button class="stbtn" id="ciVA_top" onclick="cellSet('va','top')">⌃</button>
+                    <button class="stbtn" id="ciVA_middle" onclick="cellSet('va','middle')">＝</button>
+                    <button class="stbtn" id="ciVA_bottom" onclick="cellSet('va','bottom')">⌄</button>
+                </div>
+            </div>
+        </div>
+        <div class="g2">
+            <div class="fg"><label>CELL FILL</label><input type="color" id="ciBG" oninput="cellSet('bg',this.value);cellSet('bgOn',true)"></div>
+            <div class="fg"><label>FILL ON</label>
+                <label class="tog" style="margin-top:4px"><input type="checkbox" id="ciBGON" onchange="cellSet('bgOn',this.checked)"><span class="tok"></span><span class="tob"></span></label>
+            </div>
+        </div>
+        <div class="g2" style="margin-bottom:0">
+            <button class="cbtn acc" style="padding:5px" onclick="cellApplyCol()">⎘ WHOLE COLUMN</button>
+            <button class="cbtn" style="padding:5px" onclick="cellReset()">↺ RESET CELL</button>
+        </div>
+        <div id="ciTIP">Styles here are per-field — they apply to this cell on every label. Drag a cell to move the table.</div>
+    </div>
+
+    <div id="toast"></div>
+
+    <script>
+        /* ============================================================
+           STATE
+           ============================================================ */
+        var DATA = [], COLS = [], BTYPE = 'CODE128', CC = 0;
+        var FIELDS = [
+            { key: 'sku', lbl: 'SKU', col: 'SKU', fix: true, st: {}, hst: {} },
+            { key: 'name', lbl: 'Product Name', col: 'Model Name', fix: false, st: {} },
+            { key: 'brand', lbl: 'Gender', col: 'Brand', fix: false, st: {} },
+            { key: 'color', lbl: 'Color', col: 'Color', fix: false, st: {} },
+            { key: 'size', lbl: 'Size', col: 'Size', fix: false, st: {} },
+            { key: 'qty', lbl: 'Net Qty', col: 'Net Qty', fix: false, st: {} },
+            { key: 'mfg', lbl: 'MFG & MKT BY', col: 'Manufacturer', fix: false, st: {} },
+        ];
+        var SEL = {};                                   /* selected field indices (multi-edit) */
+        var SELROWS = {};                               /* selected data-row indices (Data View) */
+        var XLIGHT = false;                             /* data grid light mode */
+        var LAYOUTS = {};                               /* saved PDF layout presets */
+        var LAYOUT = {};                                /* per-SKU element layout: {sku:{code:{x,y,w,h}, ln:{fieldKey:{x,y,w}}}} (mm units) */
+        var LOGO = null;                                /* original center logo image */
+        var LOGOSRC = '';
+        var LOGOTINT = null;                            /* recolored logo canvas (cache) */
+        var THEMES = [];                                /* background / watermark themes */
+        var ASSIGN = { def: '', perSku: {} };           /* theme assignment */
+        var CONNS = [];                                 /* saved Google Sheets connections */
+        var GS = { connId: null, meta: null };          /* active connection */
+        var PGS = { a4: { w: 210, h: 297 }, a3: { w: 297, h: 420 }, letter: { w: 215.9, h: 279.4 }, legal: { w: 215.9, h: 355.6 } };
+        var PT2MM = 0.3527;
+        var LS_SET = 'cgv2_settings', LS_CONN = 'cgv2_conns';
+
+        var BTS = [
+            { id: 'CODE128', lb: 'CODE 128', s: 'Universal' }, { id: 'CODE39', lb: 'CODE 39', s: 'Industrial' },
+            { id: 'EAN13', lb: 'EAN-13', s: 'Retail' }, { id: 'EAN8', lb: 'EAN-8', s: 'Small Item' },
+            { id: 'UPC', lb: 'UPC-A', s: 'US Retail' }, { id: 'UPCE', lb: 'UPC-E', s: 'Compact' },
+            { id: 'ITF14', lb: 'ITF-14', s: 'Shipping' }, { id: 'ITF', lb: 'ITF', s: 'Logistics' },
+            { id: 'codabar', lb: 'Codabar', s: 'Medical' }, { id: 'MSI', lb: 'MSI', s: 'Warehouse' },
+            { id: 'MSI10', lb: 'MSI-10', s: 'Plessey' }, { id: 'pharmacode', lb: 'Pharma', s: 'Pharma' },
+            { id: 'QR', lb: 'QR Code', s: 'Mobile' }
+        ];
+
+        /* TOP 20 GOOGLE FONTS + classic system stacks */
+        var SYS_FONTS = [
+            { l: 'Typewriter (Mono)', v: 'monospace' },
+            { l: 'Courier New', v: "'Courier New', Courier, monospace" },
+            { l: 'Arial / Sans-Serif', v: 'Arial, sans-serif' },
+            { l: 'Times New Roman', v: "'Times New Roman', serif" },
+            { l: 'Verdana', v: 'Verdana, sans-serif' },
+            { l: 'Georgia', v: 'Georgia, serif' },
+            { l: 'Impact / Bold', v: 'Impact, sans-serif' }
+        ];
+        var G_FONTS = [
+            'Roboto', 'Open Sans', 'Lato', 'Montserrat', 'Poppins', 'Inter', 'Oswald', 'Raleway',
+            'Noto Sans', 'Nunito', 'Ubuntu', 'Rubik', 'Work Sans', 'Archivo', 'Source Sans 3',
+            'Roboto Condensed', 'Merriweather', 'Playfair Display', 'PT Sans', 'Bebas Neue'
+        ].map(function (n) { return { l: n, v: "'" + n + "', sans-serif" }; });
+
+        function buildFontSelect(id, inherit, val) {
+            var s = $(id), h = '';
+            if (inherit) h += '<option value="">— inherit global —</option>';
+            h += '<optgroup label="SYSTEM">' + SYS_FONTS.map(function (f) { return '<option value="' + eh(f.v) + '">' + f.l + '</option>'; }).join('') + '</optgroup>';
+            h += '<optgroup label="GOOGLE FONTS — TOP 20">' + G_FONTS.map(function (f) { return '<option value="' + eh(f.v) + '">' + f.l + '</option>'; }).join('') + '</optgroup>';
+            s.innerHTML = h;
+            if (val != null) s.value = val;
+        }
+
+        /* ============================================================
+           GENERIC HELPERS
+           ============================================================ */
+        function $(id) { return document.getElementById(id); }
+        function eh(s) { return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); }
+
+        function toast(m) {
+            var t = $('toast'); t.textContent = m; t.style.display = 'block';
+            clearTimeout(toast._t); toast._t = setTimeout(function () { t.style.display = 'none' }, 2600);
+        }
+
+        function tog(id) {
+            $(id + 'b').classList.toggle('h');
+            document.querySelector('#' + id + ' .chev').classList.toggle('o');
+        }
+
+        function switchTab(t) {
+            $('tl').classList.toggle('on', t === 'label');
+            $('tp').classList.toggle('on', t === 'page');
+            $('td').classList.toggle('on', t === 'data');
+            $('pv-label').classList.toggle('on', t === 'label');
+            $('pv-page').classList.toggle('on', t === 'page');
+            $('pv-data').classList.toggle('on', t === 'data');
+            if (t === 'page') buildPP();
+            if (t === 'data') buildXT();
+        }
+
+        function setSV(rid, vid, sfx) { $(vid).textContent = $(rid).value + sfx; }
+
+        function dsTab(t) {
+            $('dst-file').classList.toggle('on', t === 'file');
+            $('dst-gs').classList.toggle('on', t === 'gs');
+            $('dsp-file').classList.toggle('on', t === 'file');
+            $('dsp-gs').classList.toggle('on', t === 'gs');
+        }
+
+        function C() {
+            var n = function (id, def) { var v = parseFloat($(id).value); return isNaN(v) ? def : v; };
+            var s = function (id) { return $(id).value; };
+            var b = function (id) { return $(id).checked; };
+            return {
+                bw: n('rBW', 2.5), bhp: n('rBH', 40), st: b('tgST'), lb: b('tgLB'), wb: b('tgWB'),
+                lw: Math.max(5, n('LW', 76)), lh: Math.max(5, n('LH', 37)), lph: n('LPH', 2), lpv: n('LPV', 2),
+                lsf: n('LSF', 7), ldf: n('LDF', 6), lls: n('LLS', 0.2), lbg: n('LBG', 0.5),
+                lbp: s('LBP'), lta: s('LTA'), lff: s('LFF') || 'monospace', bcc: s('BCC') || '#000000',
+                por: s('POR'), psz: s('PSZ'),
+                ppr: Math.max(1, n('PPR', 1) | 0), prp: Math.max(1, n('PRP', 1) | 0),
+                pgh: n('PGH', 2), pgv: n('PGV', 3),
+                pmt: n('PMT', 10), pmb: n('PMB', 10), pml: n('PML', 10), pmr: n('PMR', 10),
+                autofit: b('tgAF'), safe: n('LSM', 1),
+                logoOn: b('tgLG'), logoSz: n('LGS', 28), logoShape: s('LGSH'),
+                logoColOn: b('tgLGC'), logoCol: s('LGCOL') || '#000000', logoColMode: s('LGCM'),
+                lbcCol: s('LBCC') || '#b4b4b4',
+
+                /* ---- layout mode + SKU header ---- */
+                mode: (s('LMODE') === 'table') ? 'table' : 'flow',
+                skl: b('tgSKL'),
+                bcts: Math.max(0, n('BCTS', 0)),
+
+                /* ---- table format ---- */
+                tlc: Math.max(0, Math.min(90, n('TLC', 30))),
+                trp: Math.max(0, n('TRP', 0.8)),
+                trh: Math.max(0, n('TRH', 0)),
+                tml: Math.max(1, Math.min(8, n('TML', 3) | 0)),
+                tbs: s('TBS') || 'solid',
+                tbw: Math.max(0.03, n('TBW', 0.25)),
+                tbcol: s('TBCOL') || '#000000',
+                tbr: Math.max(0, n('TBR', 0)),
+                tob: b('tgTOB'), tgl: b('tgTGL'),
+                tlf: Math.max(2, n('TLF', 6)), tla: s('TLA') || 'center',
+                tlcol: s('TLCOL') || '#000000', tlbg: s('TLBG') || '#efefef',
+                tlff: s('TLFF') || '', tva: s('TVA') || 'middle',
+                tlb: b('tgTLB'), tlbgOn: b('tgTLBG'), twb: b('tgTWB'),
+
+                /* ---- barcode block under the table ---- */
+                tbg: Math.max(0, n('TBG', 0)),
+                tch: Math.max(5, Math.min(80, n('TCH', 30))),
+                tcp: Math.max(0, n('TCP', 0))
+            };
+        }
+
+        function getSKU(row) {
+            var f = FIELDS.find(function (x) { return x.key === 'sku' });
+            if (!f || !f.col) return 'BARCODE';
+            var v = resolveVal(f, row);
+            return (v != null && String(v).trim()) ? String(v).trim() : 'BARCODE';
+        }
+
+        /* A field's column can be a real column OR a custom static value.
+           Custom value = the entry isn't one of the loaded columns (e.g. a typed
+           constant like "Made in India"), or it's prefixed with '=' to force literal. */
+        function resolveVal(f, row) {
+            var c = f.col;
+            if (c == null || c === '') return '';
+            if (c.charAt(0) === '=') return c.slice(1);            /* =literal forces static */
+            if (COLS.indexOf(c) > -1) return row[c];               /* real column */
+            return c;                                              /* typed constant */
+        }
+
+        /* Rows used for labels: the user's selection from Data View, else every row. */
+        function rows() {
+            var picked = DATA.filter(function (_, i) { return SELROWS[i]; });
+            return picked.length ? picked : DATA;
+        }
+        function selCount() { return Object.keys(SELROWS).filter(function (k) { return SELROWS[k]; }).length; }
+
+        /* effective style for a field's VALUE cell / print line (override → global default) */
+        function fstyle(f, cfg) {
+            var st = f.st || {};
+            return {
+                ff: st.ff || cfg.lff,
+                sz: (st.sz != null && st.sz !== '') ? parseFloat(st.sz) : (f.key === 'sku' ? cfg.lsf : cfg.ldf),
+                b: (st.b != null) ? !!st.b : (f.key === 'sku'),
+                i: !!st.i,
+                col: st.col || '#000000',
+                al: st.al || cfg.lta,
+                va: st.va || cfg.tva || 'middle',
+                bg: st.bg || null,
+                bgOn: !!st.bgOn
+            };
+        }
+
+        /* effective style for a field's HEADER cell (table mode only) */
+        function hstyle(f, cfg) {
+            var h = f.hst || {};
+            return {
+                ff: h.ff || cfg.tlff || cfg.lff,
+                sz: (h.sz != null && h.sz !== '') ? parseFloat(h.sz) : cfg.tlf,
+                b: (h.b != null) ? !!h.b : cfg.tlb,
+                i: !!h.i,
+                col: h.col || cfg.tlcol,
+                al: h.al || cfg.tla,
+                va: h.va || cfg.tva || 'middle',
+                bg: h.bg || null,
+                bgOn: (h.bgOn != null) ? !!h.bgOn : cfg.tlbgOn
+            };
+        }
+
+        function hasOverride(f) {
+            var st = f.st || {}, h = f.hst || {};
+            var any = function (o) {
+                return !!(o.ff || (o.sz != null && o.sz !== '') || o.b != null || o.i || o.col || o.al || o.va || o.bgOn);
+            };
+            return any(st) || any(h);
+        }
+
+        /* ============================================================
+           DATA INGESTION  (shared by File upload & Google Sheets)
+           ============================================================ */
+        function ingest(rows, sourceLabel) {
+            rows = rows.filter(function (r) {
+                return Object.keys(r).some(function (k) { return r[k] !== '' && r[k] != null; });
+            });
+            if (!rows.length) { alert('No data rows found.'); return; }
+            DATA = rows; COLS = Object.keys(rows[0]);
+            SELROWS = {}; XF = {}; XQ = '';
+            FIELDS.forEach(function (f) {
+                var m = COLS.find(function (c) { return c.toLowerCase() === String(f.col).toLowerCase() });
+                var m2 = COLS.find(function (c) { return c.toLowerCase().includes(f.key.toLowerCase()) });
+                if (m) f.col = m; else if (m2) f.col = m2; else if (COLS.length) f.col = COLS[0];
+            });
+            $('fin').textContent = sourceLabel;
+            $('fir').textContent = '· ' + DATA.length + ' rows';
+            $('fi').classList.add('on');
+            $('dtw').classList.add('on');
+            $('rcv').textContent = DATA.length;
+            $('genbtn').disabled = false;
+            $('eml').style.display = 'none';
+            $('emp').style.display = 'none';
+            buildDT(); renderFlds(); renderOvr(); buildXT(); rp(); save();
+        }
+
+        function loadFile(f) {
+            if (!f) return;
+            var ext = f.name.split('.').pop().toLowerCase();
+            var r = new FileReader();
+            r.onload = function (e) {
+                var rows = [];
+                try {
+                    if (ext === 'csv') { rows = Papa.parse(e.target.result, { header: true, skipEmptyLines: true }).data; }
+                    else { var wb = XLSX.read(e.target.result, { type: 'binary' }); rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' }); }
+                } catch (err) { alert('Error: ' + err.message); return; }
+                ingest(rows, f.name);
+            };
+            if (ext === 'csv') r.readAsText(f); else r.readAsBinaryString(f);
+        }
+
+        function dlTpl() {
+            var ws = XLSX.utils.aoa_to_sheet([["SKU", "Model Name", "Brand", "Color", "Size", "Net Qty", "Manufacturer"], ["ICE-S2660-C1", "Veyra", "Unisex", "Black", "Medium", "1 Pcs", "The Hashtag Company"]]);
+            var wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Data");
+            XLSX.writeFile(wb, "barcode_template.xlsx");
+        }
+
+        function buildDT() {
+            var cs = COLS.slice(0, 6);
+            $('dth').innerHTML = '<tr>' + cs.map(function (c) { return '<th>' + eh(c) + '</th>' }).join('') + '</tr>';
+            $('dtbd').innerHTML = DATA.slice(0, 3).map(function (r) {
+                return '<tr>' + cs.map(function (c) { return '<td>' + eh(r[c] != null ? r[c] : '') + '</td>' }).join('') + '</tr>';
+            }).join('');
+        }
+
+        /* ============================================================
+           GOOGLE SHEETS CONNECTOR (Apps Script Web App + local cache)
+           ============================================================ */
+        var GS_CODE = [
+            'function doGet(e) {',
+            '  var ss = SpreadsheetApp.getActiveSpreadsheet();',
+            "  var action = (e && e.parameter && e.parameter.action) || 'meta';",
+            '  var out = {};',
+            "  if (action === 'meta') {",
+            '    out = { spreadsheet: ss.getName(), sheets: ss.getSheets().map(function (s) {',
+            '      var lc = s.getLastColumn(), lr = s.getLastRow();',
+            '      return { name: s.getName(), rows: Math.max(0, lr - 1),',
+            '        headers: (lc > 0 && lr > 0) ? s.getRange(1, 1, 1, lc).getDisplayValues()[0] : [] };',
+            '    }) };',
+            "  } else if (action === 'data') {",
+            '    var s = ss.getSheetByName(e.parameter.sheet);',
+            "    if (!s) { out = { error: 'Sheet not found: ' + e.parameter.sheet }; }",
+            '    else {',
+            '      var v = s.getDataRange().getDisplayValues();',
+            '      var h = v.shift() || [];',
+            '      out = { headers: h, rows: v.map(function (r) {',
+            "        var o = {}; h.forEach(function (c, i) { o[String(c || ('Column ' + (i + 1)))] = r[i]; }); return o;",
+            '      }) };',
+            '    }',
+            '  }',
+            '  return ContentService.createTextOutput(JSON.stringify(out))',
+            '    .setMimeType(ContentService.MimeType.JSON);',
+            '}'
+        ].join('\n');
+
+        function togHelp() {
+            var x = $('gshelp');
+            var open = x.style.display === 'none';
+            x.style.display = open ? 'block' : 'none';
+            $('gshchev').textContent = open ? '▾' : '▸';
+        }
+
+        function copyGS() {
+            var done = function () {
+                toast('✓ Apps Script copied — paste it in Extensions → Apps Script');
+                var b = $('gscopy');
+                if (b) {
+                    if (!b.dataset.icon) b.dataset.icon = b.innerHTML;
+                    b.classList.add('ok');
+                    b.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 6L9 17l-5-5"/></svg>';
+                    clearTimeout(copyGS._t);
+                    copyGS._t = setTimeout(function () { b.classList.remove('ok'); b.innerHTML = b.dataset.icon; }, 1600);
+                }
+            };
+            function fallbackCopy() {
+                var ta = document.createElement('textarea'); ta.value = GS_CODE;
+                document.body.appendChild(ta); ta.select();
+                try { document.execCommand('copy'); done(); } catch (e) { alert('Copy failed — select the code manually.'); }
+                document.body.removeChild(ta);
+            }
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(GS_CODE).then(done, fallbackCopy);
+            } else fallbackCopy();
+        }
+
+        function loadConns() {
+            try { CONNS = JSON.parse(localStorage.getItem(LS_CONN) || '[]'); } catch (e) { CONNS = []; }
+            if (!Array.isArray(CONNS)) CONNS = [];
+            renderConns();
+        }
+        function saveConns() { try { localStorage.setItem(LS_CONN, JSON.stringify(CONNS)); } catch (e) { } }
+
+        function renderConns() {
+            var c = $('connl'); c.innerHTML = '';
+            if (!CONNS.length) {
+                c.innerHTML = '<div style="font-size:8.5px;color:var(--muted);padding:2px 0 4px">No saved connections yet — add one below (one-time setup, cached for next time).</div>';
+                return;
+            }
+            CONNS.forEach(function (cn) {
+                var live = GS.connId === cn.id;
+                var d = document.createElement('div');
+                d.className = 'conn' + (live ? ' live' : '');
+                d.innerHTML = '<span class="cn">' + (live ? '<span style="color:var(--accent)">●</span> ' : '') + eh(cn.name) +
+                    '<small>' + eh(cn.url.slice(0, 58)) + '…</small></span>' +
+                    '<button class="cbtn' + (live ? ' acc' : '') + '" onclick="connectConn(\'' + cn.id + '\')">' + (live ? '↻ REFRESH' : 'CONNECT') + '</button>' +
+                    '<button class="fdel" title="Delete connection" onclick="delConn(\'' + cn.id + '\')">×</button>';
+                c.appendChild(d);
+            });
+        }
+
+        function delConn(id) {
+            CONNS = CONNS.filter(function (c) { return c.id !== id });
+            if (GS.connId === id) { GS = { connId: null, meta: null }; $('gspick').style.display = 'none'; }
+            saveConns(); renderConns();
+        }
+
+        function addConn() {
+            var name = $('gsname').value.trim();
+            var url = $('gsurl').value.trim();
+            if (!url) { alert('Paste the Web App URL first (it ends in /exec).'); return; }
+            if (url.indexOf('script.google.com') === -1 || url.indexOf('/exec') === -1) {
+                if (!confirm('This does not look like an Apps Script Web App URL\n(https://script.google.com/macros/s/…/exec).\n\nSave anyway?')) return;
+            }
+            if (!name) name = 'Sheet ' + (CONNS.length + 1);
+            var id = 'gs' + Date.now();
+            CONNS.push({ id: id, name: name, url: url, lastSheet: '' });
+            saveConns(); renderConns();
+            $('gsname').value = ''; $('gsurl').value = '';
+            connectConn(id);
+        }
+
+        async function connectConn(id) {
+            var conn = CONNS.find(function (c) { return c.id === id }); if (!conn) return;
+            toast('Connecting to "' + conn.name + '"…');
+            var j;
+            try {
+                var r = await fetch(conn.url + (conn.url.indexOf('?') > -1 ? '&' : '?') + 'action=meta');
+                j = await r.json();
+            } catch (e) {
+                alert('Could not connect to "' + conn.name + '".\n\nChecklist:\n• URL must be the Web App URL ending in /exec\n• Deployment → "Who has access" must be set to "Anyone"\n• The setup script must be deployed (see the guide below)\n\nError: ' + e.message);
+                return;
+            }
+            if (!j || !j.sheets) { alert('Connected, but the response is not from the expected script.\nRe-check the pasted Apps Script code and redeploy.'); return; }
+            GS = { connId: id, meta: j };
+            renderConns();
+            $('gsssname').textContent = j.spreadsheet || conn.name;
+            var sel = $('gssheets');
+            sel.innerHTML = j.sheets.map(function (s) {
+                return '<option value="' + eh(s.name) + '">' + eh(s.name) + ' (' + s.rows + ' rows)</option>';
+            }).join('');
+            if (conn.lastSheet && j.sheets.some(function (s) { return s.name === conn.lastSheet })) sel.value = conn.lastSheet;
+            $('gspick').style.display = 'block';
+            showSheetMeta();
+            toast('✓ Connected — ' + j.sheets.length + ' sheet tab(s) detected');
+        }
+
+        function showSheetMeta() {
+            if (!GS.meta) return;
+            var s = GS.meta.sheets.find(function (x) { return x.name === $('gssheets').value });
+            $('gsmeta').textContent = s ? ('Columns detected: ' + (s.headers.filter(Boolean).join(' · ') || '— none —')) : '';
+        }
+
+        async function loadSheetData() {
+            var conn = CONNS.find(function (c) { return c.id === GS.connId }); if (!conn) { alert('Connect to a sheet first.'); return; }
+            var sheet = $('gssheets').value;
+            toast('Loading "' + sheet + '"…');
+            var j;
+            try {
+                var r = await fetch(conn.url + (conn.url.indexOf('?') > -1 ? '&' : '?') + 'action=data&sheet=' + encodeURIComponent(sheet));
+                j = await r.json();
+            } catch (e) { alert('Failed to load sheet data: ' + e.message); return; }
+            if (j.error) { alert(j.error); return; }
+            if (!j.rows || !j.rows.length) { alert('Sheet "' + sheet + '" has no data rows.'); return; }
+            conn.lastSheet = sheet; saveConns();
+            ingest(j.rows, conn.name + ' › ' + sheet);
+            toast('✓ Loaded ' + j.rows.length + ' rows from ' + conn.name);
+        }
+
+        /* ============================================================
+           FIELD MAPPING + MULTI-FIELD STYLE EDITOR
+           ============================================================ */
+        function renderFlds() {
+            var c = $('frs'); c.innerHTML = '';
+            FIELDS.forEach(function (f, i) {
+                var isCustom = f.col && COLS.indexOf(f.col) === -1;
+                var d = document.createElement('div');
+                d.className = 'fr' + (hasOverride(f) ? ' sty' : '');
+                d.setAttribute('data-idx', i);
+                d.innerHTML =
+                    '<span class="fdrag" title="Drag to reorder print lines">⠿</span>' +
+                    '<input type="checkbox" class="fchk"' + (SEL[i] ? ' checked' : '') + ' onchange="selTog(' + i + ',this.checked)" title="Select to style">' +
+                    '<input type="text" value="' + eh(f.lbl) + '"' + (f.key === 'sku' ? ' title="Feeds the barcode value"' : '') + ' onchange="FIELDS[' + i + '].lbl=this.value;rp();save()">' +
+                    '<input type="text" list="colsDL" class="colcombo' + (isCustom ? ' custom' : '') + '" value="' + eh(f.col) + '" placeholder="pick column or type value" title="Choose a data column, or type any custom text. Prefix with = to force a literal." onchange="setCol(' + i + ',this.value)">' +
+                    (f.fix ? '<span class="fbadge" title="Barcode source — fixed">‖▌</span>'
+                        : '<button class="fdel" onclick="delFld(' + i + ')" title="Remove">×</button>');
+                c.appendChild(d);
+                bindDrag(d.querySelector('.fdrag'), d, i);
+            });
+            $('fchkAll').checked = FIELDS.length > 0 && FIELDS.every(function (_, i) { return SEL[i] });
+            buildColsDL();
+            updateSted();
+        }
+
+        function buildColsDL() {
+            var dl = document.getElementById('colsDL');
+            if (!dl) { dl = document.createElement('datalist'); dl.id = 'colsDL'; document.body.appendChild(dl); }
+            dl.innerHTML = COLS.map(function (c) { return '<option value="' + eh(c) + '">'; }).join('');
+        }
+
+        function setCol(i, v) {
+            FIELDS[i].col = v;
+            renderFlds(); rp(); renderOvr(); save();
+        }
+
+        /* ----- drag & drop reordering of print lines (mouse + touch) ----- */
+        var DRAGI = null, TDRAG = null;
+        function moveField(from, to) {
+            if (from === to || from == null || to == null) return;
+            var f = FIELDS.splice(from, 1)[0];
+            FIELDS.splice(to, 0, f);
+            SEL = {};
+            renderFlds(); rp(); save();
+        }
+        function clearDragUI() {
+            document.querySelectorAll('.fr').forEach(function (r) { r.classList.remove('drg', 'dov') });
+        }
+        function bindDrag(handle, row, i) {
+            /* mouse / pointer drag */
+            handle.draggable = true;
+            handle.addEventListener('dragstart', function (e) {
+                DRAGI = i; row.classList.add('drg');
+                e.dataTransfer.effectAllowed = 'move';
+                try { e.dataTransfer.setData('text/plain', String(i)); } catch (err) { }
+            });
+            handle.addEventListener('dragend', function () { DRAGI = null; clearDragUI(); });
+            row.addEventListener('dragover', function (e) {
+                if (DRAGI == null) return;
+                e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+                if (DRAGI !== i) row.classList.add('dov');
+            });
+            row.addEventListener('dragleave', function () { row.classList.remove('dov') });
+            row.addEventListener('drop', function (e) {
+                if (DRAGI == null) return;
+                e.preventDefault();
+                var from = DRAGI; DRAGI = null; clearDragUI();
+                moveField(from, i);
+            });
+            /* touch drag (mobile) */
+            handle.addEventListener('touchstart', function () { TDRAG = i; row.classList.add('drg'); }, { passive: true });
+            handle.addEventListener('touchmove', function (e) {
+                if (TDRAG == null) return;
+                e.preventDefault();
+                var t = e.touches[0];
+                var el = document.elementFromPoint(t.clientX, t.clientY);
+                document.querySelectorAll('.fr.dov').forEach(function (r) { r.classList.remove('dov') });
+                var r = (el && el.closest) ? el.closest('.fr') : null;
+                if (r && parseInt(r.getAttribute('data-idx'), 10) !== TDRAG) r.classList.add('dov');
+            }, { passive: false });
+            handle.addEventListener('touchend', function () {
+                if (TDRAG == null) return;
+                var r = document.querySelector('.fr.dov');
+                var to = r ? parseInt(r.getAttribute('data-idx'), 10) : null;
+                var from = TDRAG; TDRAG = null; clearDragUI();
+                if (to != null && !isNaN(to)) moveField(from, to);
+            });
+        }
+
+        function delFld(i) { FIELDS.splice(i, 1); SEL = {}; renderFlds(); rp(); save(); }
+
+        function addFld() {
+            CC++; FIELDS.push({ key: 'c' + CC, lbl: 'Custom ' + CC, col: COLS[0] || '', fix: false, st: {}, hst: {} });
+            renderFlds(); rp(); save();
+        }
+
+        function selTog(i, on) { if (on) SEL[i] = true; else delete SEL[i]; renderFlds(); }
+
+        function selAll(on) {
+            SEL = {};
+            if (on) FIELDS.forEach(function (_, i) { SEL[i] = true });
+            renderFlds();
+        }
+
+        function selFields() { return FIELDS.filter(function (_, i) { return SEL[i] }); }
+
+        function updateSted() {
+            var fs = selFields();
+            var box = $('sted');
+            if (!fs.length) { box.style.display = 'none'; return; }
+            box.style.display = 'block';
+            $('stedh').textContent = 'STYLING ' + fs.length + ' FIELD' + (fs.length > 1 ? 'S' : '') +
+                ' — ' + fs.map(function (f) { return f.lbl || f.key }).join(', ');
+            var cfg = C(), e = fstyle(fs[0], cfg), st = fs[0].st || {};
+            $('stFF').value = st.ff || '';
+            $('stSZ').value = (st.sz != null && st.sz !== '') ? st.sz : '';
+            $('stSZ').placeholder = 'inherit (' + e.sz + ')';
+            $('stCOL').value = e.col;
+            $('stB').classList.toggle('on', e.b);
+            $('stI').classList.toggle('on', e.i);
+            ['left', 'center', 'right'].forEach(function (a) {
+                $('stAL_' + a).classList.toggle('on', e.al === a);
+            });
+        }
+
+        function applyStyle(k, v) {
+            var fs = selFields(); if (!fs.length) return;
+            fs.forEach(function (f) {
+                f.st = f.st || {};
+                if (k === 'sz') { var n = parseFloat(v); f.st.sz = isNaN(n) ? null : n; }
+                else if (v === '' || v == null) { f.st[k] = null; }
+                else { f.st[k] = v; }
+            });
+            renderFlds(); rp(); save();
+        }
+
+        function toggleStyle(k) {
+            var fs = selFields(); if (!fs.length) return;
+            var nv = !fstyle(fs[0], C())[k];
+            fs.forEach(function (f) { f.st = f.st || {}; f.st[k] = nv; });
+            renderFlds(); rp(); save();
+        }
+
+        function resetStyle() {
+            selFields().forEach(function (f) { f.st = {}; });
+            renderFlds(); rp(); save();
+            toast('Styles reset to global defaults');
+        }
+
+        /* ============================================================
+           BACKGROUND / WATERMARK THEMES
+           ============================================================ */
+        function addTheme(file) {
+            if (!file) return;
+            var r = new FileReader();
+            r.onload = function (e) {
+                downscaleImage(e.target.result, 1200, function (src) {
+                    var t = { id: 't' + Date.now(), name: 'Theme ' + (THEMES.length + 1), src: src, size: 60, op: 25, pos: 'center', rot: 0 };
+                    THEMES.push(t);
+                    loadThemeImg(t, function () { rp(); });
+                    if (!ASSIGN.def) ASSIGN.def = t.id;   /* first theme auto-applies to all */
+                    renderThemes(); fillThemeSelects(); rp(); save();
+                    toast('✓ Theme added' + (ASSIGN.def === t.id ? ' — applied to all labels' : ''));
+                });
+            };
+            r.readAsDataURL(file);
+        }
+
+        function loadThemeImg(t, cb) {
+            var im = new Image();
+            im.onload = function () { t.img = im; if (cb) cb(); };
+            im.src = t.src;
+        }
+
+        function downscaleImage(src, max, cb) {
+            var im = new Image();
+            im.onload = function () {
+                var w = im.naturalWidth, h = im.naturalHeight;
+                if (w <= max && h <= max) { cb(src); return; }
+                var s = Math.min(max / w, max / h);
+                var c = document.createElement('canvas');
+                c.width = Math.round(w * s); c.height = Math.round(h * s);
+                var cx = c.getContext('2d');
+                cx.clearRect(0, 0, c.width, c.height);      /* keep transparency */
+                cx.imageSmoothingQuality = 'high';
+                cx.drawImage(im, 0, 0, c.width, c.height);
+                /* PNG preserves alpha; webp at <1 quality flattens transparency to white in many browsers */
+                cb(c.toDataURL('image/png'));
+            };
+            im.onerror = function () { cb(src); };
+            im.src = src;
+        }
+
+        function thSet(id, k, v) {
+            var t = THEMES.find(function (x) { return x.id === id }); if (!t) return;
+            if (k === 'name' || k === 'pos') t[k] = v; else t[k] = parseFloat(v) || 0;
+            if (k !== 'name') rp();
+            save();
+            var sv = $('tsv_' + k + '_' + id);
+            if (sv) sv.textContent = v + '%';
+            if (k === 'name') fillThemeSelects();
+        }
+
+        function delTheme(id) {
+            THEMES = THEMES.filter(function (t) { return t.id !== id });
+            if (ASSIGN.def === id) ASSIGN.def = '';
+            Object.keys(ASSIGN.perSku).forEach(function (k) { if (ASSIGN.perSku[k] === id) delete ASSIGN.perSku[k]; });
+            renderThemes(); fillThemeSelects(); rp(); save();
+        }
+
+        function renderThemes() {
+            var c = $('thms'); c.innerHTML = '';
+            if (!THEMES.length) {
+                c.innerHTML = '<div style="font-size:8.5px;color:var(--muted);padding:2px 0 4px">No themes yet — upload a logo or pattern below to use it as a label background watermark. Create as many themes as you need.</div>';
+                return;
+            }
+            THEMES.forEach(function (t) {
+                var d = document.createElement('div');
+                d.className = 'thm' + (ASSIGN.def === t.id ? ' def' : '');
+                d.innerHTML =
+                    '<div class="thtop">' +
+                    '<img class="thumb" src="' + t.src + '">' +
+                    '<input type="text" value="' + eh(t.name) + '" onchange="thSet(\'' + t.id + '\',\'name\',this.value)" style="flex:1">' +
+                    (ASSIGN.def === t.id ? '<span class="fbadge">DEFAULT</span>' : '') +
+                    '<button class="fdel" onclick="delTheme(\'' + t.id + '\')" title="Delete theme">×</button>' +
+                    '</div>' +
+                    '<div class="sr"><div><div class="sl">IMAGE SIZE (% OF LABEL)</div>' +
+                    '<input type="range" min="5" max="100" step="1" value="' + t.size + '" oninput="thSet(\'' + t.id + '\',\'size\',this.value)"></div>' +
+                    '<span class="sv" id="tsv_size_' + t.id + '">' + t.size + '%</span></div>' +
+                    '<div class="sr"><div><div class="sl">OPACITY</div>' +
+                    '<input type="range" min="2" max="100" step="1" value="' + t.op + '" oninput="thSet(\'' + t.id + '\',\'op\',this.value)"></div>' +
+                    '<span class="sv" id="tsv_op_' + t.id + '">' + t.op + '%</span></div>' +
+                    '<div class="g2" style="margin-bottom:0">' +
+                    '<div class="fg"><label>POSITION</label><select onchange="thSet(\'' + t.id + '\',\'pos\',this.value)">' +
+                    ['center|Center', 'fill|Stretch / Fill', 'tl|Top Left', 'tr|Top Right', 'bl|Bottom Left', 'br|Bottom Right'].map(function (o) {
+                        var p = o.split('|');
+                        return '<option value="' + p[0] + '"' + (t.pos === p[0] ? ' selected' : '') + '>' + p[1] + '</option>';
+                    }).join('') + '</select></div>' +
+                    '<div class="fg"><label>ROTATION (°)</label><input type="number" value="' + (t.rot || 0) + '" min="-180" max="180" step="5" onchange="thSet(\'' + t.id + '\',\'rot\',this.value)"></div>' +
+                    '</div>';
+                c.appendChild(d);
+            });
+        }
+
+        function themeOpts(sel, withDefault) {
+            var h = withDefault
+                ? '<option value="">— use default —</option><option value="__none"' + (sel === '__none' ? ' selected' : '') + '>✕ No background</option>'
+                : '<option value="">✕ None</option>';
+            h += THEMES.map(function (t) {
+                return '<option value="' + t.id + '"' + (sel === t.id ? ' selected' : '') + '>' + eh(t.name) + '</option>';
+            }).join('');
+            return h;
+        }
+
+        function fillThemeSelects() {
+            $('thDef').innerHTML = themeOpts(ASSIGN.def, false);
+            $('thDef').value = ASSIGN.def || '';
+            renderOvr();
+        }
+
+        function renderOvr() {
+            var c = $('ovrl');
+            if (!DATA.length) {
+                c.innerHTML = '<div style="font-size:8.5px;color:var(--muted);padding:4px">Load data to assign a theme per unique code.</div>';
+                return;
+            }
+            var q = ($('ovq').value || '').toLowerCase();
+            var seen = {}, uniq = [];
+            DATA.forEach(function (r) { var s = getSKU(r); if (!seen[s]) { seen[s] = 1; uniq.push(s); } });
+            var shown = uniq.filter(function (s) { return !q || s.toLowerCase().indexOf(q) > -1 }).slice(0, 400);
+            c.innerHTML = shown.map(function (s) {
+                return '<div class="ovr"><span class="ok2" title="' + eh(s) + '">' + eh(s) + '</span>' +
+                    '<select onchange="setOvr(this)" data-sku="' + eh(s) + '">' + themeOpts(ASSIGN.perSku[s], true) + '</select></div>';
+            }).join('') + (uniq.length > shown.length ? '<div style="font-size:8px;color:var(--muted);padding:3px">… ' + (uniq.length - shown.length) + ' more — use the filter box.</div>' : '');
+        }
+
+        function setOvr(sel) {
+            var sku = sel.getAttribute('data-sku');
+            if (sel.value) ASSIGN.perSku[sku] = sel.value; else delete ASSIGN.perSku[sku];
+            rp(); save();
+        }
+
+        function clearOverrides() { ASSIGN.perSku = {}; renderOvr(); rp(); save(); toast('All per-label overrides cleared'); }
+
+        function getThemeFor(sku) {
+            var o = ASSIGN.perSku[sku];
+            if (o === '__none') return null;
+            var id = o || ASSIGN.def;
+            if (!id) return null;
+            for (var i = 0; i < THEMES.length; i++) if (THEMES[i].id === id) return THEMES[i];
+            return null;
+        }
+
+        /* ============================================================
+           UNIFIED HIGH-RES CANVAS RENDER ENGINE
+           One renderer → preview, page layout and PDF are identical.
+           ============================================================ */
+        function fitText(ctx, txt, maxW) {
+            if (ctx.measureText(txt).width <= maxW) return txt;
+            while (txt.length > 1 && ctx.measureText(txt + '…').width > maxW) txt = txt.slice(0, -1);
+            return txt + '…';
+        }
+
+        function fitOne(ctx, txt, maxW) {
+            if (ctx.measureText(txt).width <= maxW) return [txt];
+            return null; /* signal: needs shrink or wrap */
+        }
+
+        /* wrap a string into up to `maxLines` lines that each fit maxW (font already set on ctx) */
+        function wrapText(ctx, txt, maxW, maxLines) {
+            if (ctx.measureText(txt).width <= maxW) return [txt];
+            var words = String(txt).split(/\s+/), lines = [], cur = '', i;
+            for (i = 0; i < words.length; i++) {
+                var test = cur ? cur + ' ' + words[i] : words[i];
+                if (ctx.measureText(test).width <= maxW || !cur) { cur = test; }
+                else {
+                    lines.push(cur); cur = words[i];
+                    if (lines.length === maxLines - 1) { i++; break; }
+                }
+            }
+            /* fold every remaining word into the final line so nothing is lost (it ellipsises below) */
+            for (; i < words.length; i++) cur += ' ' + words[i];
+            if (cur) lines.push(cur);
+            if (lines.length > maxLines) lines = lines.slice(0, maxLines);
+            var last = lines[lines.length - 1];
+            if (ctx.measureText(last).width > maxW) {
+                while (last.length > 1 && ctx.measureText(last + '…').width > maxW) last = last.slice(0, -1);
+                lines[lines.length - 1] = last + '…';
+            }
+            return lines;
+        }
+
+        /* hard ellipsis to one line */
+        function ellip(ctx, txt, maxW) {
+            if (ctx.measureText(txt).width <= maxW) return txt;
+            while (txt.length > 1 && ctx.measureText(txt + '…').width > maxW) txt = txt.slice(0, -1);
+            return txt + '…';
+        }
+
+        function qrCanvas(val, size, color, whiteBg, hiEcc) {
+            return new Promise(function (res) {
+                var tmp = document.createElement('div');
+                try {
+                    new QRCode(tmp, {
+                        text: String(val), width: size, height: size,
+                        correctLevel: hiEcc ? QRCode.CorrectLevel.H : QRCode.CorrectLevel.M,
+                        colorDark: color || '#000000', colorLight: whiteBg ? '#ffffff' : 'rgba(255,255,255,0)'
+                    });
+                } catch (e) { }
+                setTimeout(function () { res(tmp.querySelector('canvas') || tmp.querySelector('img') || null); }, 18);
+            });
+        }
+
+        /* draw the center logo with a chosen shape clip + white backing so the code stays scannable */
+        function drawLogo(ctx, cx, cy, boxW, boxH, shape) {
+            /* use the recolored version if tinting is on, else the original */
+            var src = (window._cfgLogoColOn && LOGOTINT) ? LOGOTINT : LOGO;
+            if (!src || !src.width && !(src.complete && src.naturalWidth)) return;
+            var lw = src.naturalWidth || src.width, lh = src.naturalHeight || src.height;
+            if (!lw || !lh) return;
+            var s = Math.min(boxW / lw, boxH / lh);
+            var dw = lw * s, dh = lh * s;
+            var pad = Math.max(2, boxW * 0.10);
+            ctx.save();
+            /* white backing in the chosen shape (covers code modules → keeps scannability with H ECC) */
+            ctx.fillStyle = '#ffffff';
+            var bw = dw + pad, bh = dh + pad;
+            roundedShape(ctx, cx - bw / 2, cy - bh / 2, bw, bh, shape);
+            ctx.fill();
+            /* clip the logo image to the shape */
+            roundedShape(ctx, cx - dw / 2, cy - dh / 2, dw, dh, shape);
+            ctx.clip();
+            ctx.imageSmoothingEnabled = true;
+            ctx.drawImage(src, cx - dw / 2, cy - dh / 2, dw, dh);
+            ctx.restore();
+        }
+
+        /* Build a recolored copy of the logo (keeps transparency).
+           - shape: every visible pixel → chosen colour
+           - dark:  only darker pixels → colour (light stays)
+           - light: only lighter pixels → colour (dark stays) */
+        function tintLogo() {
+            var on = $('tgLGC') && $('tgLGC').checked;
+            window._cfgLogoColOn = on;
+            if (!on || !LOGO || !(LOGO.complete || LOGO.width) || !(LOGO.naturalWidth || LOGO.width)) { LOGOTINT = null; return; }
+            var col = $('LGCOL').value, mode = $('LGCM').value;
+            var r = parseInt(col.slice(1, 3), 16), g = parseInt(col.slice(3, 5), 16), b = parseInt(col.slice(5, 7), 16);
+            var w = LOGO.naturalWidth || LOGO.width, hh = LOGO.naturalHeight || LOGO.height;
+            var c = document.createElement('canvas'); c.width = w; c.height = hh;
+            var cx = c.getContext('2d');
+            cx.clearRect(0, 0, w, hh);
+            cx.drawImage(LOGO, 0, 0, w, hh);
+            var img;
+            try { img = cx.getImageData(0, 0, w, hh); }
+            catch (e) { LOGOTINT = null; return; } /* tainted (rare) — skip tint */
+            var d = img.data;
+            for (var i = 0; i < d.length; i += 4) {
+                var a = d[i + 3];
+                if (a < 8) continue;                              /* transparent pixel → leave */
+                var lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+                var recolor = (mode === 'shape') || (mode === 'dark' && lum < 130) || (mode === 'light' && lum >= 130);
+                if (recolor) { d[i] = r; d[i + 1] = g; d[i + 2] = b; }
+            }
+            cx.putImageData(img, 0, 0);
+            LOGOTINT = c;
+        }
+
+        function roundedShape(ctx, x, y, w, h, shape) {
+            ctx.beginPath();
+            if (shape === 'circle') {
+                ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
+            } else if (shape === 'rounded') {
+                var r = Math.min(w, h) * 0.22;
+                ctx.moveTo(x + r, y);
+                ctx.arcTo(x + w, y, x + w, y + h, r);
+                ctx.arcTo(x + w, y + h, x, y + h, r);
+                ctx.arcTo(x, y + h, x, y, r);
+                ctx.arcTo(x, y, x + w, y, r);
+                ctx.closePath();
+            } else { /* square / rectangle */
+                ctx.rect(x, y, w, h);
+            }
+        }
+
+        async function mkBarcodeCanvas(val, type, wPx, hPx, moduleW, showTxt, color, whiteBg, cfg) {
+            var cv = document.createElement('canvas');
+            cv.width = Math.max(4, Math.round(wPx)); cv.height = Math.max(4, Math.round(hPx));
+            var ctx = cv.getContext('2d');
+            if (whiteBg) { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height); }
+            ctx.imageSmoothingEnabled = false;
+            var wantLogo = cfg && cfg.logoOn && LOGO && (LOGO.complete || LOGO.width) && (LOGO.naturalWidth || LOGO.width);
+            /* keep the recolor flag + cached tint in sync with cfg for drawLogo */
+            window._cfgLogoColOn = !!(cfg && cfg.logoColOn);
+            if (wantLogo && cfg.logoColOn && !LOGOTINT) tintLogo();
+
+            if (type === 'QR') {
+                /* render QR at higher internal resolution then scale down crisply */
+                var qN = Math.max(220, Math.round(Math.min(cv.width, cv.height)));
+                var src = await qrCanvas(val, qN, color, whiteBg, !!wantLogo);
+                if (src) {
+                    var sz = Math.min(cv.width, cv.height);
+                    var ox = (cv.width - sz) / 2;
+                    ctx.imageSmoothingEnabled = true;
+                    ctx.drawImage(src, ox, 0, sz, sz);
+                    if (wantLogo) {
+                        var lsz = sz * (cfg.logoSz / 100);
+                        drawLogo(ctx, ox + sz / 2, sz / 2, lsz, lsz, cfg.logoShape);
+                    }
+                }
+                return cv;
+            }
+
+            var t = document.createElement('canvas');
+            var fs = 0;
+            if (showTxt) {
+                fs = (cfg && cfg.bcts > 0 && cfg._K)
+                    ? Math.max(4, cfg.bcts * PT2MM * cfg._K)          /* explicit CODE TEXT PT */
+                    : Math.max(9, Math.min(hPx * 0.32, wPx * 0.08));  /* auto */
+            }
+            var o = { width: Math.max(1, moduleW), height: Math.round(hPx), displayValue: showTxt, margin: 0, background: whiteBg ? '#ffffff' : 'rgba(0,0,0,0)', lineColor: color || '#000000', fontOptions: 'bold', fontSize: fs };
+            try { JsBarcode(t, val, Object.assign({}, o, { format: type })); }
+            catch (e) {
+                try { JsBarcode(t, val, Object.assign({}, o, { format: 'CODE128' })); }
+                catch (e2) {
+                    ctx.fillStyle = '#f2f2f2'; ctx.fillRect(0, 0, cv.width, cv.height);
+                    ctx.fillStyle = '#999'; ctx.font = Math.max(10, Math.round(hPx * 0.25)) + 'px monospace';
+                    ctx.fillText('INVALID', 6, cv.height / 2);
+                    return cv;
+                }
+            }
+            var dw = Math.min(t.width, cv.width);
+            var bx = (cv.width - dw) / 2;
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(t, 0, 0, t.width, t.height, bx, 0, dw, cv.height);
+            /* optional center logo on 1D barcode (only safe if a white box is on, else skip to protect scans) */
+            if (wantLogo && type !== 'QR') {
+                var bh = showTxt ? cv.height * 0.62 : cv.height;
+                var lh2 = bh * (cfg.logoSz / 100);
+                var lw2 = lh2 * 1.4;
+                drawLogo(ctx, cv.width / 2, bh / 2, lw2, lh2, cfg.logoShape);
+            }
+            return cv;
+        }
+
+        /* ============================================================
+           UNIFIED HIGH-RES CANVAS RENDER ENGINE  (free-positioned blocks)
+           ============================================================ */
+        /* ---------------------------------------------------------------
+           Build the positioned element list for a row (all units in MM).
+           Elements: { type:'code'|'text', key, x, y, w, h, ... }
+           Default flow = stacked (code + text lines), then any saved
+           per-element positions from LAYOUT[sku] override x/y/w.
+           This is the single source of truth for BOTH the canvas renderer
+           and the visual editor, so they always match.
+           --------------------------------------------------------------- */
+        /* every mapped field that actually resolves to a value, in print order */
+        function liveFields(row, cfg) {
+            var out = [];
+            FIELDS.forEach(function (f) {
+                if (!f.col) return;
+                var v = resolveVal(f, row); if (v == null || v === '') return;
+                out.push({
+                    key: f.key, ref: f,
+                    lbl: (f.lbl != null ? String(f.lbl) : f.key),
+                    val: String(v),
+                    st: fstyle(f, cfg), hs: hstyle(f, cfg)
+                });
+            });
+            return out;
+        }
+
+        function computeElements(row, cfg) {
+            var sku = getSKU(row);
+            var safe = Math.max(0, cfg.safe);
+            var areaX = safe + cfg.lph, areaY = safe + cfg.lpv;
+            var areaW = Math.max(2, cfg.lw - 2 * (safe + cfg.lph));
+            var areaH = Math.max(2, cfg.lh - 2 * (safe + cfg.lpv));
+
+            if (cfg.mode === 'table')
+                return computeTableElements(row, cfg, sku, areaX, areaY, areaW, areaH, safe);
+
+            /* measure helper using an offscreen ctx */
+            var mctx = computeElements._ctx || (computeElements._ctx = document.createElement('canvas').getContext('2d'));
+
+            /* raw text lines (each field that has a value) */
+            var raw = [];
+            liveFields(row, cfg).forEach(function (f) {
+                /* the SKU line prints bare by default; tgSKL adds its header back */
+                var txt = (f.key === 'sku' && !cfg.skl) ? f.val : (f.lbl ? f.lbl + ': ' + f.val : f.val);
+                raw.push({ key: f.key, txt: txt, st: f.st });
+            });
+
+            var bcH = Math.max(2, areaH * (cfg.bhp / 100));
+            var bcW = areaW;
+
+            /* auto-fit scale for text block (only affects default flow sizing) */
+            function blockHeight(scale) {
+                var total = 0;
+                raw.forEach(function (l, i) {
+                    var pxMM = Math.max(1, l.st.sz * PT2MM * scale);
+                    mctx.font = (l.st.b ? '700 ' : '400 ') + (pxMM * 10) + 'px ' + l.st.ff;
+                    var segs = cfg.autofit ? wrapText(mctx, l.txt, bcW * 10, 2) : [l.txt];
+                    total += segs.length * pxMM * 1.15;
+                    if (i < raw.length - 1) total += cfg.lls;
+                });
+                return total;
+            }
+            var scale = 1;
+            if (cfg.autofit) {
+                var bh = blockHeight(1), budget = areaH - bcH - cfg.lbg, guard = 0;
+                while (bh > budget && scale > 0.45 && guard < 40) { scale -= 0.06; bh = blockHeight(scale); guard++; }
+            }
+
+            var els = [];
+            var lay = LAYOUT[sku] || {};
+
+            /* code element default position */
+            var stacked = cfg.lbp === 'top';
+            var blockH = blockHeight(scale);
+            var codeDefY = stacked ? areaY : areaY + blockH + cfg.lbg;
+            var c = lay.code || {};
+            els.push({
+                type: 'code', key: '__code',
+                x: (c.x != null) ? c.x : areaX,
+                y: (c.y != null) ? c.y : codeDefY,
+                w: (c.w != null) ? c.w : bcW,
+                h: (c.h != null) ? c.h : bcH
+            });
+
+            /* text line elements default positions (stacked under/over code) */
+            var ty = stacked ? (codeDefY + bcH + cfg.lbg) : areaY;
+            raw.forEach(function (l) {
+                var pxMM = Math.max(1, l.st.sz * PT2MM * scale);
+                var saved = (lay.ln && lay.ln[l.key]) || {};
+                var ex = (saved.x != null) ? saved.x : areaX;
+                var ey = (saved.y != null) ? saved.y : ty;
+                var ew = (saved.w != null) ? saved.w : bcW;
+                els.push({ type: 'text', key: l.key, txt: l.txt, st: l.st, pxMM: pxMM, x: ex, y: ey, w: ew });
+                ty += pxMM * 1.15 + cfg.lls; /* advance default stack even if some are overridden */
+            });
+
+            return { sku: sku, els: els, areaX: areaX, areaY: areaY, areaW: areaW, areaH: areaH, safe: safe, mode: 'flow' };
+        }
+
+        /* ---------------------------------------------------------------
+           TABLE MODE geometry — mirrors the hand-made sample label:
+           a HEADER ▏ VALUE grid, with the barcode block above or below it.
+           Everything here is in MM. LAYOUT[sku].tbl overrides:
+             { x, y, w, lc:<header col fraction>, rh:{fieldKey:heightMM} }
+           --------------------------------------------------------------- */
+        function computeTableElements(row, cfg, sku, areaX, areaY, areaW, areaH, safe) {
+            var mctx = computeElements._ctx || (computeElements._ctx = document.createElement('canvas').getContext('2d'));
+            var lay = LAYOUT[sku] || {};
+            var t = lay.tbl || {};
+
+            var tw = (t.w != null) ? t.w : areaW;
+            var tx = (t.x != null) ? t.x : areaX;
+            var lcf = (t.lc != null) ? t.lc : (cfg.tlc / 100);
+            lcf = clamp(lcf, 0, 0.92);
+
+            var rws = liveFields(row, cfg);
+            var lcw = tw * lcf, vcw = Math.max(0.5, tw - lcw);
+            var pad = cfg.trp;
+
+            /* lay out every cell at a given font scale; returns total table height (mm) */
+            function layoutRows(scale) {
+                var total = 0;
+                rws.forEach(function (r) {
+                    var pxL = Math.max(0.6, r.hs.sz * PT2MM * scale);
+                    var pxV = Math.max(0.6, r.st.sz * PT2MM * scale);
+                    var lLines = [];
+                    if (lcw > 0.6) {
+                        mctx.font = (r.hs.i ? 'italic ' : '') + (r.hs.b ? '700 ' : '400 ') + (pxL * 10) + 'px ' + r.hs.ff;
+                        lLines = cfg.autofit
+                            ? wrapText(mctx, r.lbl, Math.max(1, lcw - 2 * pad) * 10, cfg.tml)
+                            : [ellip(mctx, r.lbl, Math.max(1, lcw - 2 * pad) * 10)];
+                    }
+                    mctx.font = (r.st.i ? 'italic ' : '') + (r.st.b ? '700 ' : '400 ') + (pxV * 10) + 'px ' + r.st.ff;
+                    var vLines = cfg.autofit
+                        ? wrapText(mctx, r.val, Math.max(1, vcw - 2 * pad) * 10, cfg.tml)
+                        : [ellip(mctx, r.val, Math.max(1, vcw - 2 * pad) * 10)];
+                    var h = Math.max(lLines.length * pxL * 1.3, vLines.length * pxV * 1.3) + 2 * pad;
+                    h = Math.max(h, cfg.trh, 0.8);
+                    r._h = h; r._lLines = lLines; r._vLines = vLines; r._pxL = pxL; r._pxV = pxV;
+                    total += h;
+                });
+                return total;
+            }
+
+            var bcH = (lay.code && lay.code.h != null) ? lay.code.h : Math.max(1.5, areaH * (cfg.tch / 100));
+            var scale = 1, tot = layoutRows(1);
+            if (cfg.autofit) {
+                var budget = areaH - bcH - cfg.tbg, guard = 0;
+                while (tot > budget && scale > 0.4 && guard < 45) { scale -= 0.05; tot = layoutRows(scale); guard++; }
+            }
+
+            /* per-row height overrides from the canvas editor */
+            var rh = t.rh || {}, tableH = 0;
+            rws.forEach(function (r) {
+                if (rh[r.key] != null) r._h = Math.max(0.8, rh[r.key]);
+                tableH += r._h;
+            });
+
+            var codeTop = (cfg.lbp === 'top');
+            var tblDefY = codeTop ? (areaY + bcH + cfg.tbg) : areaY;
+            var codeDefY = codeTop ? areaY : (areaY + tableH + cfg.tbg);
+
+            var els = [];
+            var c = lay.code || {};
+            els.push({
+                type: 'code', key: '__code',
+                x: (c.x != null) ? c.x : (areaX + cfg.tcp),
+                y: (c.y != null) ? c.y : codeDefY,
+                w: (c.w != null) ? c.w : Math.max(3, areaW - 2 * cfg.tcp),
+                h: (c.h != null) ? c.h : bcH
+            });
+            els.push({
+                type: 'table', key: '__table',
+                x: tx, y: (t.y != null) ? t.y : tblDefY,
+                w: tw, h: tableH, lcf: lcf, rows: rws, scale: scale
+            });
+
+            return { sku: sku, els: els, areaX: areaX, areaY: areaY, areaW: areaW, areaH: areaH, safe: safe, mode: 'table' };
+        }
+
+        /* draw one table cell's wrapped lines, vertically positioned inside the cell box */
+        function drawCellText(ctx, lines, cx, cy, cw, ch, pad, px, al, va) {
+            if (!lines || !lines.length) return;
+            var blockH = lines.length * px * 1.3;
+            var ty;
+            if (va === 'top') ty = cy + pad + px * 0.92;
+            else if (va === 'bottom') ty = cy + ch - pad - blockH + px * 0.92;
+            else ty = cy + (ch - blockH) / 2 + px * 0.92;
+            ctx.textBaseline = 'alphabetic';
+            for (var i = 0; i < lines.length; i++) {
+                var tx;
+                if (al === 'center') { ctx.textAlign = 'center'; tx = cx + cw / 2; }
+                else if (al === 'right') { ctx.textAlign = 'right'; tx = cx + cw - pad; }
+                else { ctx.textAlign = 'left'; tx = cx + pad; }
+                ctx.fillText(lines[i], tx, ty + i * px * 1.3);
+            }
+        }
+
+        function tblDash(cfg, lineW) {
+            if (cfg.tbs === 'dashed') return [lineW * 3.5, lineW * 2.2];
+            if (cfg.tbs === 'dotted') return [lineW * 1.05, lineW * 1.7];
+            return [];
+        }
+
+        /* paint the whole table element onto the label canvas */
+        function drawTable(ctx, el, cfg, K) {
+            if (!el.rows.length) return;
+            var x = el.x * K, y = el.y * K, w = el.w * K, H = el.h * K;
+            var lcw = el.w * el.lcf * K;
+            var pad = cfg.trp * K;
+            var lineW = Math.max(0.8, cfg.tbw * K);
+            var rad = Math.min(cfg.tbr * K, Math.min(w, H) / 2);
+
+            ctx.save();
+
+            /* backing fills — clipped to the table shape so rounded corners stay clean */
+            ctx.save(); tblPath(ctx, x, y, w, H, rad); ctx.clip();
+            if (cfg.twb) { ctx.fillStyle = '#ffffff'; ctx.fillRect(x, y, w, H); }
+            var fy = y;
+            el.rows.forEach(function (r) {
+                var rh = r._h * K;
+                if (r.hs.bgOn && lcw > 0.5) { ctx.fillStyle = r.hs.bg || cfg.tlbg; ctx.fillRect(x, fy, lcw, rh); }
+                if (r.st.bgOn) { ctx.fillStyle = r.st.bg || '#ffffff'; ctx.fillRect(x + lcw, fy, w - lcw, rh); }
+                fy += rh;
+            });
+            ctx.restore();
+
+            /* cell text — each cell uses its own resolved style */
+            var cy = y;
+            el.rows.forEach(function (r) {
+                var rh = r._h * K;
+                if (lcw > 1) {
+                    var pxL = Math.max(2, r._pxL * K);
+                    ctx.font = (r.hs.i ? 'italic ' : '') + (r.hs.b ? '700 ' : '400 ') + pxL + 'px ' + r.hs.ff;
+                    ctx.fillStyle = r.hs.col;
+                    drawCellText(ctx, r._lLines, x, cy, lcw, rh, pad, pxL, r.hs.al, r.hs.va);
+                }
+                var pxV = Math.max(2, r._pxV * K);
+                ctx.font = (r.st.i ? 'italic ' : '') + (r.st.b ? '700 ' : '400 ') + pxV + 'px ' + r.st.ff;
+                ctx.fillStyle = r.st.col;
+                drawCellText(ctx, r._vLines, x + lcw, cy, w - lcw, rh, pad, pxV, r.st.al, r.st.va);
+                cy += rh;
+            });
+
+            /* rules */
+            if (cfg.tbs !== 'none') {
+                ctx.strokeStyle = cfg.tbcol;
+                ctx.lineWidth = lineW;
+                ctx.setLineDash(tblDash(cfg, lineW));
+                if (cfg.tgl) {
+                    var yy = y;
+                    for (var i = 0; i < el.rows.length - 1; i++) {
+                        yy += el.rows[i]._h * K;
+                        ctx.beginPath(); ctx.moveTo(x, yy); ctx.lineTo(x + w, yy); ctx.stroke();
+                    }
+                    if (lcw > 1 && lcw < w - 1) {
+                        ctx.beginPath(); ctx.moveTo(x + lcw, y); ctx.lineTo(x + lcw, y + H); ctx.stroke();
+                    }
+                }
+                if (cfg.tob) {
+                    tblPath(ctx, x + lineW / 2, y + lineW / 2, w - lineW, H - lineW, Math.max(0, rad - lineW / 2));
+                    ctx.stroke();
+                }
+                ctx.setLineDash([]);
+            }
+            ctx.restore();
+        }
+
+        function tblPath(ctx, x, y, w, h, r) {
+            ctx.beginPath();
+            if (!r || r < 0.5) { ctx.rect(x, y, w, h); return; }
+            r = Math.min(r, w / 2, h / 2);
+            ctx.moveTo(x + r, y);
+            ctx.arcTo(x + w, y, x + w, y + h, r);
+            ctx.arcTo(x + w, y + h, x, y + h, r);
+            ctx.arcTo(x, y + h, x, y, r);
+            ctx.arcTo(x, y, x + w, y, r);
+            ctx.closePath();
+        }
+
+        async function renderLabelCanvas(row, cfg, K) {
+            var cv = document.createElement('canvas');
+            cv.width = Math.max(4, Math.round(cfg.lw * K));
+            cv.height = Math.max(4, Math.round(cfg.lh * K));
+            var ctx = cv.getContext('2d');
+            ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+
+            var skuVal = getSKU(row);
+
+            /* --- background / watermark theme --- */
+            var th = getThemeFor(skuVal);
+            if (th && th.img && th.img.complete && th.img.naturalWidth) {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, Math.min(1, th.op / 100));
+                ctx.imageSmoothingEnabled = true;
+                if (th.pos === 'fill') {
+                    ctx.drawImage(th.img, 0, 0, cv.width, cv.height);
+                } else {
+                    var tw = cv.width * (th.size / 100);
+                    var thh = tw * th.img.naturalHeight / th.img.naturalWidth;
+                    if (thh > cv.height) { thh = cv.height * (th.size / 100); tw = thh * th.img.naturalWidth / th.img.naturalHeight; }
+                    var x, y;
+                    if (th.pos === 'tl') { x = 0; y = 0; }
+                    else if (th.pos === 'tr') { x = cv.width - tw; y = 0; }
+                    else if (th.pos === 'bl') { x = 0; y = cv.height - thh; }
+                    else if (th.pos === 'br') { x = cv.width - tw; y = cv.height - thh; }
+                    else { x = (cv.width - tw) / 2; y = (cv.height - thh) / 2; }
+                    ctx.translate(x + tw / 2, y + thh / 2);
+                    ctx.rotate((th.rot || 0) * Math.PI / 180);
+                    ctx.drawImage(th.img, -tw / 2, -thh / 2, tw, thh);
+                }
+                ctx.restore();
+            }
+
+            cfg._K = K;   /* lets mkBarcodeCanvas convert the CODE TEXT PT override into px */
+            var info = computeElements(row, cfg);
+            var moduleW = cfg.bw * (K / 3.78);
+
+            /* draw each element from the shared layout */
+            for (var i = 0; i < info.els.length; i++) {
+                var el = info.els[i];
+                if (el.type === 'table') {
+                    drawTable(ctx, el, cfg, K);
+                } else if (el.type === 'code') {
+                    var bw = Math.max(2, el.w * K), bh = Math.max(2, el.h * K);
+                    var bc = await mkBarcodeCanvas(skuVal, BTYPE, bw, bh, moduleW, cfg.st, cfg.bcc, cfg.wb, cfg);
+                    ctx.imageSmoothingEnabled = (BTYPE === 'QR');
+                    ctx.drawImage(bc, Math.round(el.x * K), Math.round(el.y * K));
+                } else {
+                    var px = Math.max(4, el.pxMM * K);
+                    ctx.font = (el.st.i ? 'italic ' : '') + (el.st.b ? '700 ' : '400 ') + px + 'px ' + el.st.ff;
+                    ctx.fillStyle = el.st.col;
+                    ctx.textBaseline = 'alphabetic';
+                    var maxW = el.w * K;
+                    var segs = cfg.autofit ? wrapText(ctx, el.txt, maxW, 2) : [ellip(ctx, el.txt, maxW)];
+                    var yy = el.y * K;
+                    for (var s = 0; s < segs.length; s++) {
+                        var tx;
+                        if (el.st.al === 'center') { ctx.textAlign = 'center'; tx = el.x * K + maxW / 2; }
+                        else if (el.st.al === 'right') { ctx.textAlign = 'right'; tx = el.x * K + maxW; }
+                        else { ctx.textAlign = 'left'; tx = el.x * K; }
+                        ctx.fillText(segs[s], tx, yy + px * 0.85);
+                        yy += px * 1.15;
+                    }
+                }
+            }
+
+            /* --- border --- */
+            if (cfg.lb) {
+                ctx.strokeStyle = cfg.lbcCol || '#b4b4b4';
+                ctx.lineWidth = Math.max(1, K * 0.18);
+                ctx.strokeRect(ctx.lineWidth / 2, ctx.lineWidth / 2, cv.width - ctx.lineWidth, cv.height - ctx.lineWidth);
+            }
+            return cv;
+        }
+
+        /* make sure every Google Font in use is loaded before drawing to canvas */
+        async function ensureFonts(cfg) {
+            try {
+                var fams = {}; fams[cfg.lff] = 1;
+                if (cfg.tlff) fams[cfg.tlff] = 1;
+                FIELDS.forEach(function (f) { if (f.st && f.st.ff) fams[f.st.ff] = 1; });
+                var ps = [];
+                Object.keys(fams).forEach(function (ff) {
+                    ['400 16px ', '700 16px ', 'italic 400 16px ', 'italic 700 16px '].forEach(function (w) {
+                        try { ps.push(document.fonts.load(w + ff).catch(function () { })); } catch (e) { }
+                    });
+                });
+                await Promise.all(ps);
+            } catch (e) { }
+        }
+
+        /* ============================================================
+           LABEL PREVIEW
+           ============================================================ */
+        var EDITON = false;
+        function toggleDrag() {
+            EDITON = !EDITON;
+            var b = $('dragbtn');
+            if (b) { b.classList.toggle('on', EDITON); b.innerHTML = EDITON ? '✦ EDITOR: ON' : '✦ EDIT LAYOUT'; }
+            $('draghint').style.display = EDITON ? 'block' : 'none';
+            $('pv-label').classList.toggle('editing', EDITON);
+            if (!EDITON) { CIF = null; $('cellins').classList.remove('on'); }
+            if (EDITON) buildEditor(); else rp();
+        }
+
+        var rpT = null, RT = 0;
+        function rp() {
+            if (EDITON) { buildEditor(); return; }
+            clearTimeout(rpT); rpT = setTimeout(_rp, 80);
+        }
+        async function _rp() {
+            if (!DATA.length || EDITON) return;
+            var my = ++RT;
+            var cfg = C();
+            await ensureFonts(cfg);
+            if (my !== RT) return;
+            var cont = $('pv-label');
+            cont.querySelectorAll('.lc').forEach(function (e) { e.remove() });
+
+            var RW = rows();
+            var maxL = Math.min(RW.length, 25);
+            var K = 11.34; /* 3× screen density — sharper preview */
+            for (var i = 0; i < maxL; i++) {
+                var cv = await renderLabelCanvas(RW[i], cfg, K);
+                if (my !== RT) return;
+                cv.style.width = (cfg.lw * 3.78) + 'px';
+                cv.style.height = 'auto';
+                var c = document.createElement('div');
+                c.className = 'lc';
+                c.appendChild(cv);
+                cont.appendChild(c);
+            }
+            var nSel = selCount();
+            $('tnl').textContent = nSel ? (nSel + '/' + DATA.length) : DATA.length;
+
+            var isRoll = cfg.psz === 'roll';
+            var lpp = isRoll ? 1 : (cfg.ppr * cfg.prp);
+            $('tnp').textContent = Math.ceil(RW.length / Math.max(1, lpp)) + ' pg';
+            if ($('pv-page').classList.contains('on')) buildPP();
+        }
+
+        /* ============================================================
+           VISUAL LAYOUT EDITOR
+           A label-proportioned canvas with draggable + resizable element
+           handles (DOM overlay). Edits write to LAYOUT[sku]; the canvas
+           renderer reads the same model so preview & PDF match exactly.
+           ============================================================ */
+        var EDSKU = null;          /* the SKU currently being edited */
+        var EDSEL = null;          /* selected element key */
+        var edbT = null;
+        function buildEditor() { clearTimeout(edbT); edbT = setTimeout(_buildEditor, 40); }
+        async function _buildEditor() {
+            if (!DATA.length) return;
+            var cfg = C();
+            await ensureFonts(cfg);
+            var cont = $('pv-label');
+            cont.querySelectorAll('.lc').forEach(function (e) { e.remove() });
+
+            var RW = rows();
+            /* pick which row to edit: keep EDSKU if still present, else first */
+            var row = RW.find(function (r) { return getSKU(r) === EDSKU; }) || RW[0];
+            if (!row) return;
+            EDSKU = getSKU(row);
+
+            /* scale: fit the label nicely in the pane */
+            var paneW = Math.max(220, (cont.clientWidth || 500) - 60);
+            var SCR = Math.min(paneW / cfg.lw, 520 / cfg.lw, 9);  /* screen px per mm */
+            SCR = Math.max(SCR, 3);
+
+            var wrap = document.createElement('div');
+            wrap.className = 'lc edwrap';
+            wrap.style.cssText = 'position:relative;width:' + (cfg.lw * SCR) + 'px;height:' + (cfg.lh * SCR) + 'px;';
+
+            /* base canvas (background + the actual rendered look) */
+            var base = await renderLabelCanvas(row, cfg, 11.34);
+            base.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;';
+            wrap.appendChild(base);
+
+            /* safe-area guide */
+            if (cfg.safe > 0) {
+                var sg = document.createElement('div');
+                sg.style.cssText = 'position:absolute;left:' + (cfg.safe * SCR) + 'px;top:' + (cfg.safe * SCR) + 'px;' +
+                    'width:' + ((cfg.lw - 2 * cfg.safe) * SCR) + 'px;height:' + ((cfg.lh - 2 * cfg.safe) * SCR) + 'px;' +
+                    'border:1px dashed rgba(255,80,80,.5);pointer-events:none;';
+                wrap.appendChild(sg);
+            }
+
+            /* element handles */
+            var info = computeElements(row, cfg);
+            info.els.forEach(function (el) {
+                if (el.type === 'table') { buildTableHandles(wrap, el, cfg, SCR, row); return; }
+                var hh = (el.type === 'code') ? el.h : (el.pxMM * 1.2);
+                var node = document.createElement('div');
+                node.className = 'edel' + (EDSEL === el.key ? ' sel' : '');
+                node.dataset.key = el.key;
+                node.dataset.type = el.type;
+                node.style.cssText = 'position:absolute;left:' + (el.x * SCR) + 'px;top:' + (el.y * SCR) + 'px;' +
+                    'width:' + (el.w * SCR) + 'px;height:' + (hh * SCR) + 'px;';
+                var tag = (el.type === 'code') ? (BTYPE === 'QR' ? 'QR' : 'CODE') : (el.txt.length > 14 ? el.txt.slice(0, 13) + '…' : el.txt);
+                node.innerHTML = '<span class="edlbl">' + eh(tag) + '</span>' +
+                    '<span class="edrs edrs-r" data-h="r"></span>' +
+                    (el.type === 'code' ? '<span class="edrs edrs-br" data-h="br"></span>' : '');
+                wrap.appendChild(node);
+                bindEl(node, el, cfg, SCR, row);
+            });
+
+            cont.appendChild(wrap);
+
+            /* meta line */
+            var nSel = selCount();
+            $('tnl').textContent = nSel ? (nSel + '/' + DATA.length) : DATA.length;
+            updateEdInfo(RW);
+        }
+
+        function updateEdInfo(RW) {
+            var sel = $('edpick');
+            if (!sel) return;
+            sel.innerHTML = RW.map(function (r) {
+                var s = getSKU(r);
+                return '<option value="' + eh(s) + '"' + (s === EDSKU ? ' selected' : '') + '>' + eh(s) + '</option>';
+            }).join('');
+            var m = $('edmode'), h = $('edhint');
+            var isT = ($('LMODE').value === 'table');
+            if (m) m.textContent = isT ? '⊞ TABLE MODE' : '≡ FLOW MODE';
+            if (h) h.textContent = isT
+                ? 'click a cell to style it · drag cells to move the table · orange bar = column split · blue bars = row heights'
+                : 'drag boxes · grab ● to resize';
+        }
+        function edPick(v) { EDSKU = v; EDSEL = null; CIF = null; $('cellins').classList.remove('on'); buildEditor(); }
+
+        function bindEl(node, el, cfg, SCR, row) {
+            var sku = getSKU(row);
+            var mode = null, sx = 0, sy = 0, ox = 0, oy = 0, ow = 0, oh = 0;
+
+            function pt(e) { var t = e.touches ? e.touches[0] : e; return { x: t.clientX, y: t.clientY }; }
+
+            function start(e, m) {
+                e.preventDefault(); e.stopPropagation();
+                mode = m; EDSEL = el.key;
+                var p = pt(e); sx = p.x; sy = p.y;
+                ox = el.x; oy = el.y; ow = el.w; oh = (el.type === 'code') ? el.h : (el.pxMM * 1.2);
+                document.querySelectorAll('.edel').forEach(function (n) { n.classList.toggle('sel', n === node); });
+                window.addEventListener('mousemove', mv); window.addEventListener('mouseup', end);
+                window.addEventListener('touchmove', mv, { passive: false }); window.addEventListener('touchend', end);
+            }
+            function mv(e) {
+                if (!mode) return; e.preventDefault();
+                var p = pt(e);
+                var dx = (p.x - sx) / SCR, dy = (p.y - sy) / SCR;
+                ensureLayout(sku);
+                var store = (el.type === 'code') ? (LAYOUT[sku].code = LAYOUT[sku].code || {})
+                    : (LAYOUT[sku].ln[el.key] = LAYOUT[sku].ln[el.key] || {});
+                if (mode === 'move') {
+                    store.x = clamp(ox + dx, 0, cfg.lw - 1);
+                    store.y = clamp(oy + dy, 0, cfg.lh - 1);
+                } else if (mode === 'r') {
+                    store.w = clamp(ow + dx, 4, cfg.lw);
+                    store.x = (store.x != null) ? store.x : ox;
+                } else if (mode === 'br') {
+                    store.w = clamp(ow + dx, 4, cfg.lw);
+                    if (el.type === 'code') store.h = clamp(oh + dy, 3, cfg.lh);
+                }
+                /* live-update just this node + base canvas */
+                node.style.left = ((store.x != null ? store.x : el.x) * SCR) + 'px';
+                node.style.top = ((store.y != null ? store.y : el.y) * SCR) + 'px';
+                node.style.width = ((store.w != null ? store.w : el.w) * SCR) + 'px';
+                if (mode === 'br' && el.type === 'code') node.style.height = (store.h * SCR) + 'px';
+                refreshBase(row, cfg);
+            }
+            function end() {
+                mode = null;
+                window.removeEventListener('mousemove', mv); window.removeEventListener('mouseup', end);
+                window.removeEventListener('touchmove', mv); window.removeEventListener('touchend', end);
+                save();
+                buildEditor();
+            }
+
+            node.addEventListener('mousedown', function (e) { start(e, 'move'); });
+            node.addEventListener('touchstart', function (e) { start(e, 'move'); }, { passive: false });
+            node.querySelectorAll('.edrs').forEach(function (h) {
+                var hm = h.dataset.h;
+                h.addEventListener('mousedown', function (e) { start(e, hm); });
+                h.addEventListener('touchstart', function (e) { start(e, hm); }, { passive: false });
+            });
+        }
+
+        /* ---------------------------------------------------------------
+           TABLE-MODE HANDLES
+           · the table box itself  → move / widen / scale all row heights
+           · one orange vertical bar → the HEADER ▏ VALUE column split
+           · one blue bar per row    → that row's height
+           --------------------------------------------------------------- */
+        function buildTableHandles(wrap, el, cfg, SCR, row) {
+            var node = document.createElement('div');
+            node.className = 'edel' + (EDSEL === '__table' ? ' sel' : '');
+            node.dataset.key = '__table';
+            node.dataset.type = 'table';
+            node.style.cssText = 'position:absolute;left:' + (el.x * SCR) + 'px;top:' + (el.y * SCR) + 'px;' +
+                'width:' + (el.w * SCR) + 'px;height:' + (el.h * SCR) + 'px;';
+            node.innerHTML = '<span class="edlbl">TABLE · ' + el.rows.length + ' rows</span>' +
+                '<span class="edrs edrs-r" data-h="r"></span><span class="edrs edrs-br" data-h="br"></span>';
+            wrap.appendChild(node);
+            bindTable(node, el, cfg, SCR, row);
+            if (!el.rows.length) return;
+
+            /* column split handle */
+            if (el.lcf > 0.001 && el.lcf < 0.92) {
+                var cd = document.createElement('div');
+                cd.className = 'edcol';
+                cd.title = 'Drag → resize the HEADER column';
+                cd.style.cssText = 'left:' + ((el.x + el.w * el.lcf) * SCR - 3) + 'px;top:' + (el.y * SCR) + 'px;' +
+                    'width:6px;height:' + (el.h * SCR) + 'px;';
+                wrap.appendChild(cd);
+                bindColDiv(cd, el, cfg, SCR, row);
+            }
+
+            /* per-row height handles (bottom edge of each row) */
+            var yy = el.y;
+            el.rows.forEach(function (r) {
+                yy += r._h;
+                var rd = document.createElement('div');
+                rd.className = 'edrow';
+                rd.title = 'Drag → row height: ' + (r.lbl || r.key);
+                rd.style.cssText = 'left:' + (el.x * SCR) + 'px;top:' + (yy * SCR - 3) + 'px;' +
+                    'width:' + (el.w * SCR) + 'px;height:6px;';
+                wrap.appendChild(rd);
+                bindRowDiv(rd, el, r, cfg, SCR, row);
+            });
+
+            /* clickable cells — click = style it, drag = move the table */
+            var cyy = el.y;
+            el.rows.forEach(function (r) {
+                var rh = r._h;
+                if (el.lcf > 0.001) mkCell(wrap, el, r, 'h', el.x, cyy, el.w * el.lcf, rh, SCR, cfg, row);
+                if (el.lcf < 0.999) mkCell(wrap, el, r, 'v', el.x + el.w * el.lcf, cyy, el.w * (1 - el.lcf), rh, SCR, cfg, row);
+                cyy += rh;
+            });
+        }
+
+        function mkCell(wrap, el, r, which, cx, cy, cw, ch, SCR, cfg, row) {
+            var n = document.createElement('div');
+            n.className = 'edcell' + (CIF && CIF.key === r.key && CIF.which === which ? ' sel' : '');
+            n.dataset.w = which;
+            n.dataset.k = r.key;
+            n.title = (which === 'h' ? 'HEADER: ' + r.lbl : 'VALUE: ' + r.val) + ' — click to style, drag to move table';
+            n.style.cssText = 'left:' + (cx * SCR) + 'px;top:' + (cy * SCR) + 'px;' +
+                'width:' + (cw * SCR) + 'px;height:' + (ch * SCR) + 'px;';
+            wrap.appendChild(n);
+            bindCell(n, el, r, which, cfg, SCR, row);
+        }
+
+        /* a cell is both a style target and a grab handle for the whole table */
+        function bindCell(node, el, r, which, cfg, SCR, row) {
+            var sku = getSKU(row);
+            var moved = false, sx = 0, sy = 0, ox = 0, oy = 0;
+
+            function start(e) {
+                e.preventDefault(); e.stopPropagation();
+                var p = edPt(e); sx = p.x; sy = p.y; moved = false; ox = el.x; oy = el.y;
+                window.addEventListener('mousemove', mv); window.addEventListener('mouseup', end);
+                window.addEventListener('touchmove', mv, { passive: false }); window.addEventListener('touchend', end);
+            }
+            function mv(e) {
+                var p = edPt(e), dx = p.x - sx, dy = p.y - sy;
+                if (!moved && Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
+                moved = true; e.preventDefault();
+                ensureLayout(sku);
+                var t = LAYOUT[sku].tbl = LAYOUT[sku].tbl || {};
+                if (t.lc == null) t.lc = el.lcf;
+                t.x = clamp(ox + dx / SCR, -2, cfg.lw - 2);
+                t.y = clamp(oy + dy / SCR, -2, cfg.lh - 1);
+                var tn = document.querySelector('.edel[data-type="table"]');
+                if (tn) { tn.style.left = (t.x * SCR) + 'px'; tn.style.top = (t.y * SCR) + 'px'; }
+                refreshBase(row, cfg);
+            }
+            function end(e) {
+                window.removeEventListener('mousemove', mv); window.removeEventListener('mouseup', end);
+                window.removeEventListener('touchmove', mv); window.removeEventListener('touchend', end);
+                if (moved) { save(); buildEditor(); return; }
+                var t = (e && e.changedTouches && e.changedTouches[0]) || e || {};
+                var rc = node.getBoundingClientRect();
+                cellPick(r.key, which, t.clientX != null ? t.clientX : rc.right, t.clientY != null ? t.clientY : rc.top);
+            }
+            node.addEventListener('mousedown', start);
+            node.addEventListener('touchstart', start, { passive: false });
+        }
+
+        /* ---------------------------------------------------------------
+           FLOATING CELL INSPECTOR — click any cell on the canvas to set its
+           text, font, size, bold/italic, colour, alignment and fill.
+           Styles live on the FIELD (f.hst for headers, f.st for values), so
+           a change applies to that cell on every label.
+           --------------------------------------------------------------- */
+        var CIF = null;   /* { key, which:'h'|'v' } */
+
+        function ciField() { return CIF ? FIELDS.find(function (f) { return f.key === CIF.key; }) : null; }
+        function ciBag(f) { return (CIF.which === 'h') ? (f.hst = f.hst || {}) : (f.st = f.st || {}); }
+        function ciEff(f, cfg) { return (CIF.which === 'h') ? hstyle(f, cfg) : fstyle(f, cfg); }
+
+        function cellPick(key, which, x, y) {
+            var f = FIELDS.find(function (z) { return z.key === key; });
+            if (!f) return;
+            CIF = { key: key, which: which };
+            var cfg = C(), st = (which === 'h') ? (f.hst || {}) : (f.st || {});
+            var box = $('cellins');
+            box.classList.add('on');
+            $('ciTXTL').textContent = (which === 'h') ? 'HEADER TEXT' : 'VALUE — COLUMN OR =CONSTANT';
+            $('ciTXT').value = (which === 'h') ? (f.lbl || '') : (f.col || '');
+            $('ciTXT').placeholder = (which === 'h') ? 'printed header' : 'column name, or =literal text';
+            $('ciFF').value = st.ff || '';
+            $('ciSZ').value = (st.sz != null && st.sz !== '') ? st.sz : '';
+            var e = ciEff(f, cfg);
+            $('ciCOL').value = e.col;
+            $('ciBG').value = st.bg || (which === 'h' ? cfg.tlbg : '#ffffff');
+            cellSync();
+            var bw = 254, bh = box.offsetHeight || 320;
+            box.style.left = clamp(x + 14, 8, Math.max(8, window.innerWidth - bw - 8)) + 'px';
+            box.style.top = clamp(y - 30, 8, Math.max(8, window.innerHeight - bh - 8)) + 'px';
+            buildEditor();
+        }
+
+        function cellSync() {
+            var f = ciField(); if (!f) return;
+            var cfg = C(), e = ciEff(f, cfg);
+            $('citl').textContent = (CIF.which === 'h' ? 'HEADER ▏ ' : 'VALUE ▏ ') + (f.lbl || f.key);
+            $('ciB').classList.toggle('on', e.b);
+            $('ciI').classList.toggle('on', e.i);
+            ['left', 'center', 'right'].forEach(function (a) { $('ciAL_' + a).classList.toggle('on', e.al === a); });
+            ['top', 'middle', 'bottom'].forEach(function (a) { $('ciVA_' + a).classList.toggle('on', e.va === a); });
+            $('ciSZ').placeholder = 'inherit (' + (Math.round(e.sz * 10) / 10) + ')';
+            $('ciBGON').checked = !!e.bgOn;
+        }
+
+        function cellSet(k, v) {
+            var f = ciField(); if (!f) return;
+            if (k === 'txt') {
+                if (CIF.which === 'h') f.lbl = v; else f.col = v;
+                renderFlds();
+            } else {
+                var bag = ciBag(f);
+                if (k === 'sz') { var n = parseFloat(v); bag.sz = isNaN(n) ? null : n; }
+                else if (v === '' || v == null) bag[k] = null;
+                else bag[k] = v;
+                renderFlds();
+            }
+            rp(); save(); cellSync();
+        }
+
+        function cellTog(k) {
+            var f = ciField(); if (!f) return;
+            var e = ciEff(f, C());
+            ciBag(f)[k] = !e[k];
+            renderFlds(); rp(); save(); cellSync();
+        }
+
+        function cellApplyCol() {
+            var f = ciField(); if (!f) return;
+            var src = JSON.stringify((CIF.which === 'h') ? (f.hst || {}) : (f.st || {}));
+            FIELDS.forEach(function (x) {
+                if (CIF.which === 'h') x.hst = JSON.parse(src); else x.st = JSON.parse(src);
+            });
+            renderFlds(); rp(); save();
+            toast('✓ Style copied to every ' + (CIF.which === 'h' ? 'header' : 'value') + ' cell');
+        }
+
+        function cellReset() {
+            var f = ciField(); if (!f) return;
+            if (CIF.which === 'h') f.hst = {}; else f.st = {};
+            renderFlds(); rp(); save(); cellSync();
+            toast('Cell reset to defaults');
+        }
+
+        function cellClose() {
+            CIF = null;
+            $('cellins').classList.remove('on');
+            if (EDITON) buildEditor();
+        }
+
+        function edPt(e) { var t = e.touches ? e.touches[0] : e; return { x: t.clientX, y: t.clientY }; }
+
+        function bindTable(node, el, cfg, SCR, row) {
+            var sku = getSKU(row);
+            var mode = null, sx = 0, sy = 0, ox = 0, oy = 0, ow = 0, oh = 0;
+
+            function start(e, m) {
+                e.preventDefault(); e.stopPropagation();
+                mode = m; EDSEL = '__table';
+                var p = edPt(e); sx = p.x; sy = p.y;
+                ox = el.x; oy = el.y; ow = el.w; oh = el.h;
+                document.querySelectorAll('.edel').forEach(function (n) { n.classList.toggle('sel', n === node); });
+                window.addEventListener('mousemove', mv); window.addEventListener('mouseup', end);
+                window.addEventListener('touchmove', mv, { passive: false }); window.addEventListener('touchend', end);
+            }
+            function mv(e) {
+                if (!mode) return; e.preventDefault();
+                var p = edPt(e), dx = (p.x - sx) / SCR, dy = (p.y - sy) / SCR;
+                ensureLayout(sku);
+                var t = LAYOUT[sku].tbl = LAYOUT[sku].tbl || {};
+                if (t.lc == null) t.lc = el.lcf;
+                if (mode === 'move') {
+                    t.x = clamp(ox + dx, -2, cfg.lw - 2);
+                    t.y = clamp(oy + dy, -2, cfg.lh - 1);
+                    node.style.left = (t.x * SCR) + 'px';
+                    node.style.top = (t.y * SCR) + 'px';
+                } else if (mode === 'r') {
+                    t.w = clamp(ow + dx, 5, cfg.lw + 10);
+                    node.style.width = (t.w * SCR) + 'px';
+                } else if (mode === 'br') {
+                    t.w = clamp(ow + dx, 5, cfg.lw + 10);
+                    var f = clamp((oh + dy) / Math.max(0.4, oh), 0.35, 6);
+                    t.rh = t.rh || {};
+                    el.rows.forEach(function (r) { t.rh[r.key] = Math.max(0.8, r._h * f); });
+                    node.style.width = (t.w * SCR) + 'px';
+                    node.style.height = Math.max(4, oh * f * SCR) + 'px';
+                }
+                refreshBase(row, cfg);
+            }
+            function end() {
+                mode = null;
+                window.removeEventListener('mousemove', mv); window.removeEventListener('mouseup', end);
+                window.removeEventListener('touchmove', mv); window.removeEventListener('touchend', end);
+                save(); buildEditor();
+            }
+
+            node.addEventListener('mousedown', function (e) { start(e, 'move'); });
+            node.addEventListener('touchstart', function (e) { start(e, 'move'); }, { passive: false });
+            node.querySelectorAll('.edrs').forEach(function (h) {
+                var hm = h.dataset.h;
+                h.addEventListener('mousedown', function (e) { start(e, hm); });
+                h.addEventListener('touchstart', function (e) { start(e, hm); }, { passive: false });
+            });
+        }
+
+        function bindColDiv(node, el, cfg, SCR, row) {
+            var sku = getSKU(row), on = false, sx = 0, of = el.lcf;
+            function start(e) {
+                e.preventDefault(); e.stopPropagation();
+                on = true; sx = edPt(e).x; of = el.lcf;
+                window.addEventListener('mousemove', mv); window.addEventListener('mouseup', end);
+                window.addEventListener('touchmove', mv, { passive: false }); window.addEventListener('touchend', end);
+            }
+            function mv(e) {
+                if (!on) return; e.preventDefault();
+                var dx = (edPt(e).x - sx) / SCR;
+                ensureLayout(sku);
+                var t = LAYOUT[sku].tbl = LAYOUT[sku].tbl || {};
+                t.lc = clamp(of + dx / Math.max(1, el.w), 0.02, 0.92);
+                node.style.left = ((el.x + el.w * t.lc) * SCR - 3) + 'px';
+                refreshBase(row, cfg);
+            }
+            function end() {
+                on = false;
+                window.removeEventListener('mousemove', mv); window.removeEventListener('mouseup', end);
+                window.removeEventListener('touchmove', mv); window.removeEventListener('touchend', end);
+                save(); buildEditor();
+            }
+            node.addEventListener('mousedown', start);
+            node.addEventListener('touchstart', start, { passive: false });
+        }
+
+        function bindRowDiv(node, el, r, cfg, SCR, row) {
+            var sku = getSKU(row), on = false, sy = 0, oh = r._h, otop = parseFloat(node.style.top);
+            function start(e) {
+                e.preventDefault(); e.stopPropagation();
+                on = true; sy = edPt(e).y; oh = r._h; otop = parseFloat(node.style.top);
+                window.addEventListener('mousemove', mv); window.addEventListener('mouseup', end);
+                window.addEventListener('touchmove', mv, { passive: false }); window.addEventListener('touchend', end);
+            }
+            function mv(e) {
+                if (!on) return; e.preventDefault();
+                var dy = (edPt(e).y - sy) / SCR;
+                ensureLayout(sku);
+                var t = LAYOUT[sku].tbl = LAYOUT[sku].tbl || {};
+                t.rh = t.rh || {};
+                var nh = clamp(oh + dy, 0.8, cfg.lh);
+                t.rh[r.key] = nh;
+                node.style.top = (otop + (nh - oh) * SCR) + 'px';
+                refreshBase(row, cfg);
+            }
+            function end() {
+                on = false;
+                window.removeEventListener('mousemove', mv); window.removeEventListener('mouseup', end);
+                window.removeEventListener('touchmove', mv); window.removeEventListener('touchend', end);
+                save(); buildEditor();
+            }
+            node.addEventListener('mousedown', start);
+            node.addEventListener('touchstart', start, { passive: false });
+        }
+
+        var rbT = null;
+        function refreshBase(row, cfg) {
+            clearTimeout(rbT);
+            rbT = setTimeout(async function () {
+                var wrap = document.querySelector('.edwrap'); if (!wrap) return;
+                var base = wrap.querySelector('canvas'); if (!base) return;
+                var fresh = await renderLabelCanvas(row, cfg, 11.34);
+                base.getContext('2d').clearRect(0, 0, base.width, base.height);
+                base.width = fresh.width; base.height = fresh.height;
+                base.getContext('2d').drawImage(fresh, 0, 0);
+            }, 30);
+        }
+
+        function ensureLayout(sku) {
+            LAYOUT[sku] = LAYOUT[sku] || {};
+            LAYOUT[sku].ln = LAYOUT[sku].ln || {};
+        }
+        function clamp(v, lo, hi) { return Math.max(lo, Math.min(v, hi)); }
+
+        function resetPositions() {
+            if (EDITON && EDSKU && LAYOUT[EDSKU]) { delete LAYOUT[EDSKU]; toast('Reset layout for ' + EDSKU); }
+            else { LAYOUT = {}; toast('All custom layouts reset'); }
+            EDSEL = null;
+            rp(); save();
+        }
+
+        /* apply current edited SKU's layout to ALL codes (or just selected rows) */
+        function applyLayoutToAll() {
+            if (!EDSKU || !LAYOUT[EDSKU]) { toast('Edit a label first, then apply'); return; }
+            var src = JSON.parse(JSON.stringify(LAYOUT[EDSKU]));
+            rows().forEach(function (r) { LAYOUT[getSKU(r)] = JSON.parse(JSON.stringify(src)); });
+            toast('✓ Layout applied to all shown codes');
+            save();
+        }
+
+        /* ---- show/hide the table-mode controls ---- */
+        function modeUI() {
+            var t = ($('LMODE').value === 'table');
+            $('tblbox').style.display = t ? 'block' : 'none';
+            if (!t) { CIF = null; var ci = $('cellins'); if (ci) ci.classList.remove('on'); }
+            var m = $('edmode'); if (m) m.textContent = t ? '⊞ TABLE MODE' : '≡ FLOW MODE';
+        }
+
+        /* ---- one-click layout matching the hand-made sample label ---- */
+        function tablePreset() {
+            $('LMODE').value = 'table';
+            $('TLC').value = 30; $('TRP').value = 0.9; $('TRH').value = 0; $('TML').value = 3;
+            $('TBS').value = 'solid'; $('TBW').value = 0.25; $('TBCOL').value = '#000000'; $('TBR').value = 0;
+            $('TLF').value = 6; $('TLA').value = 'center'; $('TLCOL').value = '#000000'; $('TLBG').value = '#efefef';
+            $('TLFF').value = ''; $('TVA').value = 'middle';
+            $('tgTOB').checked = true; $('tgTGL').checked = true; $('tgTLB').checked = true;
+            $('tgTLBG').checked = false; $('tgTWB').checked = true;
+            $('TBG').value = 0; $('TCH').value = 32; $('TCP').value = 0;
+            $('LBP').value = 'bottom'; $('LTA').value = 'center';
+            $('tgST').checked = true; $('tgAF').checked = true; $('tgLB').checked = true;
+            $('LSM').value = 0.5; $('LPH').value = 1.5; $('LPV').value = 1.5;
+            $('BCTS').value = 0;
+            modeUI(); rp(); save();
+            toast('⊞ Table layout applied — tune it in §4, or drag it live via ✦ EDIT LAYOUT');
+        }
+
+        /* ---- field-mapping panel border ---- */
+        function applyFB() {
+            var st = $('fbStyle').value, col = $('fbColor').value;
+            var w = $('fbwrap');
+            if (st === 'none') { w.style.setProperty('border', 'none', 'important'); w.style.padding = '0 0 4px'; }
+            else { w.style.setProperty('border', '2px ' + st + ' ' + col, 'important'); w.style.padding = '7px 7px 4px'; }
+            save();
+        }
+
+        /* ---- center logo for QR / barcode (any file type) ---- */
+        function setLogo(file) {
+            if (!file) return;
+            var name = (file.name || '').toLowerCase();
+            var isPDF = file.type === 'application/pdf' || name.endsWith('.pdf');
+            if (isPDF) { loadLogoPDF(file); return; }
+            var r = new FileReader();
+            r.onload = function (e) {
+                /* SVG needs to be rasterized to a PNG data URL first (via an <img>) */
+                downscaleImage(e.target.result, 700, function (src) {
+                    applyLogoSrc(src);
+                });
+            };
+            r.readAsDataURL(file);
+        }
+
+        function loadLogoPDF(file) {
+            if (!window.pdfjsLib) { alert('PDF engine still loading — try again in a moment.'); return; }
+            var r = new FileReader();
+            r.onload = function (e) {
+                try {
+                    var task = pdfjsLib.getDocument({ data: new Uint8Array(e.target.result) });
+                    task.promise.then(function (pdf) {
+                        return pdf.getPage(1).then(function (page) {
+                            var vp = page.getViewport({ scale: 1 });
+                            var scale = Math.min(700 / vp.width, 700 / vp.height, 4);
+                            var v2 = page.getViewport({ scale: scale });
+                            var c = document.createElement('canvas');
+                            c.width = Math.round(v2.width); c.height = Math.round(v2.height);
+                            return page.render({ canvasContext: c.getContext('2d'), viewport: v2 }).promise
+                                .then(function () { applyLogoSrc(c.toDataURL('image/png')); });
+                        });
+                    }).catch(function (err) { alert('Could not read PDF logo: ' + err.message); });
+                } catch (err) { alert('Could not read PDF logo: ' + err.message); }
+            };
+            r.readAsArrayBuffer(file);
+        }
+
+        function applyLogoSrc(src) {
+            LOGOSRC = src;
+            var im = new Image();
+            im.onload = function () { LOGO = im; LOGOTINT = null; tintLogo(); rp(); };
+            im.src = src;
+            var t = $('lgthumb'); t.src = src; t.style.display = 'block';
+            $('lgclr').style.display = 'inline-flex';
+            if (!$('tgLG').checked) $('tgLG').checked = true;
+            save(); toast('✓ Logo added');
+        }
+
+        function clearLogo() {
+            LOGO = null; LOGOSRC = ''; LOGOTINT = null;
+            $('lgthumb').style.display = 'none'; $('lgclr').style.display = 'none';
+            $('tgLG').checked = false;
+            rp(); save(); toast('Logo removed');
+        }
+
+        /* ============================================================
+           PAGE LAYOUT PREVIEW (1:1 with PDF)
+           ============================================================ */
+        var ppT = null, PTK = 0;
+        function buildPP() { clearTimeout(ppT); ppT = setTimeout(_buildPP, 70); }
+        async function _buildPP() {
+            if (!DATA.length) return;
+            var my = ++PTK;
+            var cfg = C();
+            await ensureFonts(cfg);
+            if (my !== PTK) return;
+            var cont = $('pv-page');
+            cont.querySelectorAll('.psh-wrap,.pginf').forEach(function (e) { e.remove() });
+
+            var isRoll = cfg.psz === 'roll';
+            var pgRaw = PGS[cfg.psz] || { w: cfg.lw, h: cfg.lh };
+            var pgW = isRoll ? cfg.lw : (cfg.por === 'landscape' ? pgRaw.h : pgRaw.w);
+            var pgH = isRoll ? cfg.lh : (cfg.por === 'landscape' ? pgRaw.w : pgRaw.h);
+
+            var aw = Math.max(200, (cont.clientWidth || 400) - 32);
+            var sc = Math.min(aw / pgW, 600 / pgW, 2.0);   /* screen px per mm */
+
+            var RW = rows();
+            var lpp = isRoll ? 1 : (cfg.ppr * cfg.prp);
+            var totPg = Math.ceil(RW.length / Math.max(1, lpp));
+            $('tnp').textContent = totPg + ' pg';
+
+            var showN = Math.min(totPg, 5);
+            var K = 3.78;
+
+            for (var p = 0; p < showN; p++) {
+                if (my !== PTK) return;
+                var inf = document.createElement('div');
+                inf.className = 'pginf';
+                inf.style.cssText = 'font-size:8px;color:var(--muted);font-family:"Space Mono",monospace;letter-spacing:1px;position:relative;margin-top:10px;';
+                inf.textContent = 'PAGE ' + (p + 1) + ' / ' + totPg;
+                cont.appendChild(inf);
+
+                var wrap = document.createElement('div');
+                wrap.className = 'psh-wrap';
+                wrap.style.cssText = 'width:' + (pgW * sc) + 'px;height:' + (pgH * sc) + 'px;box-shadow:0 4px 20px rgba(0,0,0,.7);flex-shrink:0;overflow:hidden;background:#fff;';
+
+                var sh = document.createElement('div');
+                sh.style.cssText = 'width:' + (pgW * K) + 'px;height:' + (pgH * K) + 'px;position:relative;transform-origin:top left;transform:scale(' + (sc / K) + ');';
+
+                if (!isRoll) {
+                    var mg = document.createElement('div');
+                    mg.style.cssText = 'position:absolute;left:' + (cfg.pml * K) + 'px;top:' + (cfg.pmt * K) + 'px;' +
+                        'width:' + ((pgW - cfg.pml - cfg.pmr) * K) + 'px;height:' + ((pgH - cfg.pmt - cfg.pmb) * K) + 'px;' +
+                        'border:1px dashed rgba(255,60,60,.3);pointer-events:none;z-index:99;';
+                    sh.appendChild(mg);
+                }
+
+                var si = p * lpp;
+                var prp = isRoll ? 1 : cfg.prp;
+                var ppr = isRoll ? 1 : cfg.ppr;
+
+                for (var ri = 0; ri < prp; ri++) {
+                    for (var ci = 0; ci < ppr; ci++) {
+                        var idx = si + ri * ppr + ci;
+                        if (idx >= RW.length) break;
+                        var ox = isRoll ? 0 : (cfg.pml + ci * (cfg.lw + cfg.pgh)) * K;
+                        var oy = isRoll ? 0 : (cfg.pmt + ri * (cfg.lh + cfg.pgv)) * K;
+
+                        var cvl = await renderLabelCanvas(RW[idx], cfg, K);
+                        if (my !== PTK) return;
+                        cvl.style.cssText = 'position:absolute;left:' + ox + 'px;top:' + oy + 'px;';
+                        sh.appendChild(cvl);
+                    }
+                }
+                wrap.appendChild(sh);
+                cont.appendChild(wrap);
+            }
+            if (showN < totPg) {
+                var me = document.createElement('div');
+                me.className = 'pginf';
+                me.style.cssText = 'font-size:8px;color:var(--muted);font-family:"Space Mono",monospace;letter-spacing:1px;';
+                me.textContent = '+ ' + (totPg - showN) + ' more pages (showing first 5)';
+                cont.appendChild(me);
+            }
+        }
+
+        /* ============================================================
+           PDF EXPORT — same renderer at 12 px/mm (~305 dpi), so fonts,
+           colours and watermarks print exactly as previewed.
+           ============================================================ */
+        async function genPDF() {
+            if (!DATA.length) return;
+            var cfg = C();
+            if (!window.jspdf) { alert('jsPDF not loaded yet, please wait.'); return; }
+            var jsPDF = window.jspdf.jsPDF;
+
+            await ensureFonts(cfg);
+
+            var RW = rows();
+            var isRoll = cfg.psz === 'roll';
+            var lpp = isRoll ? 1 : (cfg.ppr * cfg.prp);
+            var total = RW.length;
+            if (!total) { alert('No rows selected — nothing to print.'); return; }
+
+            $('pb').style.width = '0%';
+            $('psub').textContent = '';
+            $('prog').classList.add('on');
+
+            var doc = new jsPDF({
+                orientation: isRoll ? (cfg.lw > cfg.lh ? 'landscape' : 'portrait') : cfg.por,
+                unit: 'mm',
+                format: isRoll ? [cfg.lw, cfg.lh] : cfg.psz
+            });
+
+            var K = 18; /* px per mm in PDF rasters (~457 dpi) — high quality */
+
+            try {
+                for (var i = 0; i < total; i++) {
+                    var pos = i % lpp;
+                    if (i > 0 && pos === 0) doc.addPage();
+
+                    var ci2 = isRoll ? 0 : pos % cfg.ppr;
+                    var ri2 = isRoll ? 0 : Math.floor(pos / cfg.ppr);
+                    var lx = isRoll ? 0 : (cfg.pml + ci2 * (cfg.lw + cfg.pgh));
+                    var ly = isRoll ? 0 : (cfg.pmt + ri2 * (cfg.lh + cfg.pgv));
+
+                    $('psub').textContent = 'Label ' + (i + 1) + ' / ' + total;
+                    $('pb').style.width = ((i / total) * 92) + '%';
+
+                    var cv = await renderLabelCanvas(RW[i], cfg, K);
+                    doc.addImage(cv.toDataURL('image/png'), 'PNG', lx, ly, cfg.lw, cfg.lh, undefined, 'FAST');
+                }
+
+                $('pb').style.width = '100%';
+                $('psub').textContent = 'Saving…';
+                await new Promise(function (r) { setTimeout(r, 250); });
+                doc.save('barcode_labels.pdf');
+            } catch (e) {
+                alert('PDF generation failed: ' + e.message);
+            }
+            $('prog').classList.remove('on');
+        }
+
+        /* ============================================================
+           DATA VIEW — Excel-style grid, per-column filters, row select
+           ============================================================ */
+        var XF = {};            /* per-column text filters */
+        var XQ = '';            /* global search */
+
+        function xMatch(i) {
+            var r = DATA[i];
+            if (XQ) {
+                var hit = COLS.some(function (c) { return String(r[c] == null ? '' : r[c]).toLowerCase().indexOf(XQ) > -1; });
+                if (!hit) return false;
+            }
+            for (var c in XF) {
+                if (!XF[c]) continue;
+                if (String(r[c] == null ? '' : r[c]).toLowerCase().indexOf(XF[c]) === -1) return false;
+            }
+            return true;
+        }
+
+        function xVisible() {
+            var out = [];
+            for (var i = 0; i < DATA.length; i++) if (xMatch(i)) out.push(i);
+            return out;
+        }
+
+        function buildXT() {
+            if (!DATA.length) { $('xempty').style.display = 'flex'; $('xbar').style.display = 'none'; $('xtw').style.display = 'none'; return; }
+            $('xempty').style.display = 'none';
+            $('xbar').style.display = 'flex';
+            $('xtw').style.display = 'block';
+            $('pv-data').classList.toggle('light', XLIGHT);
+            $('xlt').innerHTML = XLIGHT ? '🌙 DARK' : '☀ LIGHT';
+
+            /* header + filter row */
+            var head = '<tr><th class="xc">✓</th>' +
+                COLS.map(function (c) { return '<th title="' + eh(c) + '">' + eh(c) + '</th>'; }).join('') + '</tr>';
+            head += '<tr class="xfr"><th class="xc"></th>' +
+                COLS.map(function (c) {
+                    return '<th><input type="text" class="xf" placeholder="filter…" value="' + eh(XF[c] || '') +
+                        '" oninput="xFilter(\'' + eh(c).replace(/'/g, "\\'") + '\',this.value)"></th>';
+                }).join('') + '</tr>';
+            $('xth').innerHTML = head;
+
+            var vis = xVisible();
+            var body = vis.map(function (i) {
+                var r = DATA[i];
+                return '<tr class="' + (SELROWS[i] ? 'xon' : '') + '" onclick="xRow(event,' + i + ')">' +
+                    '<td class="xc"><input type="checkbox" ' + (SELROWS[i] ? 'checked' : '') + ' onclick="event.stopPropagation();xRow(event,' + i + ')"></td>' +
+                    COLS.map(function (c) { var v = r[c]; return '<td title="' + eh(v == null ? '' : v) + '">' + eh(v == null ? '' : v) + '</td>'; }).join('') +
+                    '</tr>';
+            }).join('');
+            $('xtb').innerHTML = body || '<tr><td colspan="' + (COLS.length + 1) + '" style="padding:14px;text-align:center;color:var(--muted)">No rows match the filters</td></tr>';
+
+            var nSel = selCount();
+            $('xinfo').textContent = vis.length + ' shown · ' + DATA.length + ' total · ' + (nSel ? nSel + ' selected → labels' : 'none selected (all rows print)');
+            $('tnd').textContent = nSel ? (nSel + '/' + DATA.length) : DATA.length;
+        }
+
+        function xRow(e, i) {
+            SELROWS[i] = !SELROWS[i];
+            if (!SELROWS[i]) delete SELROWS[i];
+            buildXT(); rp();
+        }
+
+        function xFilter(col, val) {
+            XF[col] = (val || '').toLowerCase();
+            if (!XF[col]) delete XF[col];
+            buildXT();
+        }
+
+        var xqT = null;
+        function xQ(v) { clearTimeout(xqT); xqT = setTimeout(function () { XQ = (v || '').toLowerCase(); buildXT(); }, 150); }
+
+        /* select / deselect every currently VISIBLE (filtered) row */
+        function xAll(on) {
+            var vis = xVisible();
+            vis.forEach(function (i) { if (on) SELROWS[i] = true; else delete SELROWS[i]; });
+            buildXT(); rp();
+            toast(on ? ('✓ Selected ' + vis.length + ' filtered row(s) for labels') : 'Cleared selection of filtered rows');
+        }
+
+        function xLight() { XLIGHT = !XLIGHT; buildXT(); save(); }
+
+        /* ============================================================
+           SAVED PDF LAYOUT PRESETS (great for thermal-roll setups)
+           ============================================================ */
+        var LAYOUT_IDS = ['LW', 'LH', 'LPH', 'LPV', 'POR', 'PSZ', 'PPR', 'PRP', 'PGH', 'PGV', 'PMT', 'PMB', 'PML', 'PMR', 'LBP',
+            'LMODE', 'TLC', 'TRP', 'TRH', 'TML', 'TBS', 'TBW', 'TBR', 'TLF', 'TLA', 'TBG', 'TCH', 'TCP', 'BCTS'];
+
+        function loadLayouts() {
+            try { LAYOUTS = JSON.parse(localStorage.getItem('cgv2_layouts') || '{}') || {}; } catch (e) { LAYOUTS = {}; }
+            fillLayoutSel();
+        }
+        function saveLayoutsLS() { try { localStorage.setItem('cgv2_layouts', JSON.stringify(LAYOUTS)); } catch (e) { } }
+
+        function fillLayoutSel() {
+            var names = Object.keys(LAYOUTS);
+            $('lpsel').innerHTML = '<option value="">— ' + (names.length ? 'load a saved layout' : 'no presets yet') + ' —</option>' +
+                names.map(function (n) { return '<option value="' + eh(n) + '">' + eh(n) + '</option>'; }).join('');
+        }
+
+        function saveLayout() {
+            var def = 'Thermal ' + ($('LW').value) + '×' + ($('LH').value) + 'mm';
+            var name = prompt('Save current PDF layout as preset:', def);
+            if (!name) return;
+            name = name.trim(); if (!name) return;
+            var snap = {};
+            LAYOUT_IDS.forEach(function (id) { snap[id] = $(id).value; });
+            LAYOUTS[name] = snap;
+            saveLayoutsLS(); fillLayoutSel();
+            $('lpsel').value = name;
+            toast('✓ Layout "' + name + '" saved');
+        }
+
+        function applyLayout(name) {
+            if (!name || !LAYOUTS[name]) return;
+            var snap = LAYOUTS[name];
+            LAYOUT_IDS.forEach(function (id) { if (snap[id] != null && $(id)) $(id).value = snap[id]; });
+            modeUI();
+            rp(); save();
+            toast('Layout "' + name + '" applied');
+        }
+
+        function delLayout() {
+            var name = $('lpsel').value;
+            if (!name) { toast('Pick a preset to delete first'); return; }
+            if (!confirm('Delete layout preset "' + name + '"?')) return;
+            delete LAYOUTS[name];
+            saveLayoutsLS(); fillLayoutSel();
+            toast('Deleted "' + name + '"');
+        }
+
+        /* ============================================================
+           SETTINGS PERSISTENCE (auto-save / auto-restore, cached locally)
+           ============================================================ */
+        var INPUT_IDS = ['rBW', 'rBH', 'LW', 'LH', 'LPH', 'LPV', 'LSF', 'LDF', 'LLS', 'LBG', 'LFF', 'BCC', 'LBP', 'LTA', 'POR', 'PSZ', 'PPR', 'PRP', 'PGH', 'PGV', 'PMT', 'PMB', 'PML', 'PMR', 'LSM', 'LGS', 'LGSH', 'LGCOL', 'LGCM', 'LBCC', 'fbStyle', 'fbColor',
+            'LMODE', 'BCTS', 'TLC', 'TRP', 'TRH', 'TML', 'TBS', 'TBW', 'TBCOL', 'TBR', 'TLF', 'TLA', 'TLCOL', 'TLBG', 'TLFF', 'TVA', 'TBG', 'TCH', 'TCP'];
+        var CHECK_IDS = ['tgST', 'tgLB', 'tgWB', 'tgAF', 'tgLG', 'tgLGC',
+            'tgSKL', 'tgTOB', 'tgTGL', 'tgTLB', 'tgTLBG', 'tgTWB'];
+        var svT = null;
+        function save() { clearTimeout(svT); svT = setTimeout(_save, 350); }
+        function _save() {
+            var payload = {
+                v: 2, btype: BTYPE, cc: CC,
+                fields: FIELDS.map(function (f) { return { key: f.key, lbl: f.lbl, col: f.col, fix: !!f.fix, st: f.st || {}, hst: f.hst || {} }; }),
+                inputs: {}, checks: {},
+                assign: ASSIGN, xlight: XLIGHT, layout: LAYOUT, logo: LOGOSRC,
+                themes: THEMES.map(function (t) { return { id: t.id, name: t.name, src: t.src, size: t.size, op: t.op, pos: t.pos, rot: t.rot || 0 }; })
+            };
+            INPUT_IDS.forEach(function (id) { payload.inputs[id] = $(id).value; });
+            CHECK_IDS.forEach(function (id) { payload.checks[id] = $(id).checked; });
+            try { localStorage.setItem(LS_SET, JSON.stringify(payload)); }
+            catch (e) {
+                /* storage quota — retry without theme images */
+                try {
+                    payload.themes = payload.themes.map(function (t) { var c = {}; for (var k in t) if (k !== 'src') c[k] = t[k]; return c; });
+                    localStorage.setItem(LS_SET, JSON.stringify(payload));
+                    if (!_save.warned) { _save.warned = true; toast('⚠ Theme images too large to auto-save (settings saved without them)'); }
+                } catch (e2) { }
+            }
+        }
+
+        function restoreSettings() {
+            var raw = null;
+            try { raw = localStorage.getItem(LS_SET); } catch (e) { }
+            if (!raw) return;
+            var p; try { p = JSON.parse(raw); } catch (e) { return; }
+            if (!p || p.v !== 2) return;
+            try {
+                if (p.inputs) INPUT_IDS.forEach(function (id) { if (p.inputs[id] != null) $(id).value = p.inputs[id]; });
+                if (p.checks) CHECK_IDS.forEach(function (id) { if (p.checks[id] != null) $(id).checked = p.checks[id]; });
+                setSV('rBW', 'vBW', ''); setSV('rBH', 'vBH', '%');
+                if (p.btype) {
+                    BTYPE = p.btype;
+                    document.querySelectorAll('.bt').forEach(function (b) { b.classList.toggle('on', b.dataset.id === BTYPE); });
+                }
+                if (Array.isArray(p.fields) && p.fields.length && p.fields.some(function (f) { return f.key === 'sku' })) {
+                    FIELDS = p.fields.map(function (f) { return { key: f.key, lbl: f.lbl, col: f.col, fix: !!f.fix, st: f.st || {}, hst: f.hst || {} }; });
+                }
+                if (p.cc) CC = p.cc;
+                if (p.assign) ASSIGN = { def: p.assign.def || '', perSku: p.assign.perSku || {} };
+                if (p.xlight != null) XLIGHT = !!p.xlight;
+                if (p.layout) LAYOUT = p.layout;
+                else if (p.posall) LAYOUT = {}; /* old format dropped */
+                if (p.logo) {
+                    LOGOSRC = p.logo;
+                    var lim = new Image(); lim.onload = function () { LOGO = lim; LOGOTINT = null; tintLogo(); rp(); }; lim.src = p.logo;
+                    var t = $('lgthumb'); if (t) { t.src = p.logo; t.style.display = 'block'; }
+                    var lc = $('lgclr'); if (lc) lc.style.display = 'inline-flex';
+                }
+                if (Array.isArray(p.themes)) {
+                    THEMES = p.themes.filter(function (t) { return t.src; });
+                    THEMES.forEach(function (t) { loadThemeImg(t, function () { rp(); }); });
+                }
+            } catch (e) { }
+        }
+
+        function resetAll() {
+            if (!confirm('Clear ALL saved settings, themes, field styles and Google Sheet connections?')) return;
+            try { localStorage.removeItem(LS_SET); localStorage.removeItem(LS_CONN); localStorage.removeItem('cgv2_layouts'); } catch (e) { }
+            location.reload();
+        }
+
+        /* ============================================================
+           INIT
+           ============================================================ */
+        (function () {
+            /* barcode type grid */
+            var g = $('btg');
+            BTS.forEach(function (bt) {
+                var b = document.createElement('button');
+                b.className = 'bt' + (bt.id === 'CODE128' ? ' on' : '');
+                b.dataset.id = bt.id;
+                b.innerHTML = bt.lb + '<sub>' + bt.s + '</sub>';
+                b.onclick = function () {
+                    BTYPE = bt.id;
+                    document.querySelectorAll('.bt').forEach(function (x) { x.classList.remove('on') });
+                    b.classList.add('on');
+                    rp(); save();
+                };
+                g.appendChild(b);
+            });
+
+            /* font selects (system + top-20 Google Fonts) */
+            buildFontSelect('LFF', false, 'monospace');
+            buildFontSelect('stFF', true, '');
+            buildFontSelect('TLFF', true, '');
+            buildFontSelect('ciFF', true, '');
+
+            /* drag & drop */
+            var dz = $('dz');
+            dz.addEventListener('dragover', function (e) { e.preventDefault(); dz.classList.add('ov') });
+            dz.addEventListener('dragleave', function () { dz.classList.remove('ov') });
+            dz.addEventListener('drop', function (e) {
+                e.preventDefault(); dz.classList.remove('ov');
+                if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);
+            });
+
+            /* pdf.js worker (for PDF logo uploads) */
+            if (window.pdfjsLib) { try { pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; } catch (e) { } }
+
+            /* Apps Script setup code */
+            $('gscode').textContent = GS_CODE;
+
+            /* restore caches */
+            loadConns();
+            loadLayouts();
+            restoreSettings();
+
+            renderFlds();
+            renderThemes();
+            fillThemeSelects();
+            renderOvr();
+            applyFB();
+            modeUI();
+            buildColsDL();
+            window._cfgLogoColOn = $('tgLGC') && $('tgLGC').checked;
+        })();
+
+        window.addEventListener('resize', function () {
+            if ($('pv-page').classList.contains('on')) buildPP();
+        });
+    </script>
+</body>
+
+</html>
