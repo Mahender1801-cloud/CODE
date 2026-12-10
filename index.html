@@ -1148,8 +1148,8 @@
                         <div class="g2">
                             <div class="fg"><label>QUALITY</label>
                                 <select id="PFMT" onchange="save()">
-                                    <option value="normal">Lossless PNG (sharpest)</option>
-                                    <option value="fast">FAST · JPEG ~305dpi</option>
+                                    <option value="normal">Lossless (sharpest)</option>
+                                    <option value="fast">JPEG ~305dpi (smaller dpi)</option>
                                 </select>
                             </div>
                             <div class="fg"><label>MAX LABELS / PDF FILE</label><input type="number" id="PCH" value="2000" min="50" step="100" onchange="save()"></div>
@@ -3489,6 +3489,167 @@
            PDF EXPORT — same renderer at 12 px/mm (~305 dpi), so fonts,
            colours and watermarks print exactly as previewed.
            ============================================================ */
+        /* ============================================================
+           PARALLEL PDF ENGINE
+           Main thread draws each label (~2 ms) and hands the pixels to a pool of Web Workers that
+           encode them (JPEG, or lossless Flate-compressed RGB). The PDF is then assembled directly
+           from those encoded streams — no per-image PNG re-processing — so all CPU cores are used.
+           ============================================================ */
+        var PDF_WORKER_SRC =
+            "onmessage=async function(e){var d=e.data;try{" +
+            "if(d.probe){var t=new OffscreenCanvas(2,2);t.getContext('2d').fillRect(0,0,2,2);" +
+            "await new Response(new Blob([new Uint8Array(12)]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer();" +
+            "await t.convertToBlob({type:'image/jpeg'});postMessage({id:-1,ok:1});return;}" +
+            "var oc=new OffscreenCanvas(d.w,d.h),cx=oc.getContext('2d');cx.drawImage(d.bmp,0,0);d.bmp.close();var buf,f;" +
+            "if(d.mode==='jpeg'){var b=await oc.convertToBlob({type:'image/jpeg',quality:0.95});buf=await b.arrayBuffer();f='DCT';}" +
+            "else{var px=cx.getImageData(0,0,d.w,d.h).data,n=d.w*d.h,rgb=new Uint8Array(n*3);" +
+            "for(var i=0,j=0,k=0;i<n;i++,j+=4,k+=3){rgb[k]=px[j];rgb[k+1]=px[j+1];rgb[k+2]=px[j+2];}" +
+            "buf=await new Response(new Blob([rgb]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer();f='Flate';}" +
+            "postMessage({id:d.id,f:f,buf:buf},[buf]);" +
+            "}catch(x){postMessage({id:d.id,err:String(x&&x.message||x)});}};";
+
+        /* minimal streaming PDF writer: images are written as-is, pages place them at mm coordinates */
+        function PdfW() {
+            this.enc = new TextEncoder(); this.parts = []; this.len = 0; this.offs = []; this.n = 2; this.kids = [];
+            this.raw('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+        }
+        PdfW.prototype.raw = function (x) {
+            var b = (typeof x === 'string') ? this.enc.encode(x) : x;
+            this.parts.push(b); this.len += b.length;
+        };
+        PdfW.prototype.stream = function (dict, data) {
+            var num = ++this.n; this.offs[num] = this.len;
+            this.raw(num + ' 0 obj\n<<' + dict + ' /Length ' + data.length + '>>\nstream\n'); this.raw(data); this.raw('\nendstream\nendobj\n');
+            return num;
+        };
+        PdfW.prototype.image = function (w, h, filter, data) {
+            return this.stream('/Type /XObject /Subtype /Image /Width ' + w + ' /Height ' + h + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /' + filter + 'Decode', data);
+        };
+        /* items: [{img, x, y, w, h}] in mm, origin top-left */
+        PdfW.prototype.page = function (pwMM, phMM, items) {
+            var P = 72 / 25.4, W = pwMM * P, H = phMM * P, c = '', xo = '';
+            items.forEach(function (it, k) {
+                c += 'q ' + (it.w * P).toFixed(3) + ' 0 0 ' + (it.h * P).toFixed(3) + ' ' + (it.x * P).toFixed(3) + ' ' + (H - (it.y + it.h) * P).toFixed(3) + ' cm /I' + k + ' Do Q\n';
+                xo += '/I' + k + ' ' + it.img + ' 0 R ';
+            });
+            var cn = this.stream('', this.enc.encode(c));
+            var num = ++this.n; this.offs[num] = this.len;
+            this.raw(num + ' 0 obj\n<</Type /Page /Parent 2 0 R /MediaBox [0 0 ' + W.toFixed(3) + ' ' + H.toFixed(3) + '] /Contents ' + cn + ' 0 R /Resources <</XObject <<' + xo + '>>>>>>\nendobj\n');
+            this.kids.push(num);
+        };
+        PdfW.prototype.finish = function () {
+            this.offs[2] = this.len;
+            this.raw('2 0 obj\n<</Type /Pages /Count ' + this.kids.length + ' /Kids [' + this.kids.map(function (k) { return k + ' 0 R'; }).join(' ') + ']>>\nendobj\n');
+            this.offs[1] = this.len;
+            this.raw('1 0 obj\n<</Type /Catalog /Pages 2 0 R>>\nendobj\n');
+            var x = this.len, t = 'xref\n0 ' + (this.n + 1) + '\n0000000000 65535 f \n';
+            for (var i = 1; i <= this.n; i++) t += String(this.offs[i]).padStart(10, '0') + ' 00000 n \n';
+            this.raw(t + 'trailer\n<</Size ' + (this.n + 1) + ' /Root 1 0 R>>\nstartxref\n' + x + '\n%%EOF');
+            return new Blob(this.parts, { type: 'application/pdf' });
+        };
+
+        /* start the pool; resolves to null when the browser can't do it (caller falls back to jsPDF) */
+        async function pdfPool() {
+            if (!(window.Worker && window.OffscreenCanvas && window.CompressionStream && window.createImageBitmap && window.Blob)) return null;
+            var n = Math.max(2, Math.min(8, (navigator.hardwareConcurrency || 4) - 1)), url, ws = [];
+            try {
+                url = URL.createObjectURL(new Blob([PDF_WORKER_SRC], { type: 'application/javascript' }));
+                for (var i = 0; i < n; i++) ws.push(new Worker(url));
+                await Promise.all(ws.map(function (w) {
+                    return new Promise(function (res, rej) {
+                        var t = setTimeout(function () { rej(new Error('probe timeout')); }, 4000);
+                        w.onmessage = function (m) { clearTimeout(t); if (m.data.ok) res(); else rej(new Error(m.data.err)); };
+                        w.onerror = function () { clearTimeout(t); rej(new Error('worker error')); };
+                        w.postMessage({ probe: 1 });
+                    });
+                }));
+            } catch (e) { ws.forEach(function (w) { w.terminate(); }); if (url) URL.revokeObjectURL(url); return null; }
+            URL.revokeObjectURL(url);
+            return ws;
+        }
+
+        async function genPDFParallel(ws, RW, cfg, K, fast, perFile, nFiles, lpp, isRoll, total) {
+            var pgRaw = PGS[cfg.psz] || { w: cfg.lw, h: cfg.lh };
+            var pw = isRoll ? cfg.lw : (cfg.por === 'landscape' ? pgRaw.h : pgRaw.w);
+            var ph = isRoll ? cfg.lh : (cfg.por === 'landscape' ? pgRaw.w : pgRaw.h);
+            var pend = {}, inflight = 0, LIM = ws.length * 2, waiters = [], failed = null, rr = 0;
+            ws.forEach(function (w) {
+                w.onmessage = function (m) {
+                    var d = m.data, p = pend[d.id]; delete pend[d.id]; inflight--;
+                    if (p) { if (d.err) p.rej(new Error(d.err)); else p.res(d); }
+                    var q = waiters.shift(); if (q) q();
+                };
+                w.onerror = function (e) { failed = new Error(e.message || 'worker crashed'); };
+            });
+            var submit = function (i, cv) {
+                return createImageBitmap(cv).then(function (bmp) {
+                    var w = cv.width, h = cv.height; cv.width = cv.height = 0;
+                    return new Promise(function (res, rej) {
+                        pend[i] = { res: res, rej: rej }; inflight++;
+                        ws[rr++ % ws.length].postMessage({ id: i, bmp: bmp, w: w, h: h, mode: fast ? 'jpeg' : 'flate' }, [bmp]);
+                    });
+                });
+            };
+            var slot = function () { return inflight < LIM ? null : new Promise(function (r) { waiters.push(r); }); };
+
+            var t0 = performance.now(), pdf = null, fileNo = 0, results = {}, nextW = 0, items = [], fileStart = 0;
+            var saveBlob = async function () {
+                fileNo++;
+                var name = nFiles > 1 ? 'barcode_labels_part' + fileNo + 'of' + nFiles + '.pdf' : 'barcode_labels.pdf';
+                progSet(null, 'Saving ' + name + '…');
+                var blob = pdf.finish(); pdf = null;
+                var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+                document.body.appendChild(a); a.click();
+                setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+                await new Promise(function (r) { setTimeout(r, fileNo < nFiles ? 700 : 300); });
+            };
+            /* write finished labels in order; emits a page whenever its last label is in */
+            var drain = function () {
+                while (results[nextW]) {
+                    var r = results[nextW]; delete results[nextW];
+                    var i = nextW++, inFile = i - fileStart, pos = inFile % lpp;
+                    if (!pdf) pdf = new PdfW();
+                    var img = pdf.image(r.w, r.h, r.f === 'DCT' ? 'DCT' : 'Flate', new Uint8Array(r.buf));
+                    items.push({ img: img, x: isRoll ? 0 : cfg.pml + (pos % cfg.ppr) * (cfg.lw + cfg.pgh), y: isRoll ? 0 : cfg.pmt + Math.floor(pos / cfg.ppr) * (cfg.lh + cfg.pgv), w: cfg.lw, h: cfg.lh });
+                    if (pos === lpp - 1 || i === total - 1 || inFile === perFile - 1) { pdf.page(pw, ph, items); items = []; }
+                }
+            };
+
+            var done = 0, i = 0;
+            try {
+                for (i = 0; i < total && !PCANCEL; i++) {
+                    if (failed) throw failed;
+                    var sl = slot(); if (sl) await sl;
+                    var cv = await renderLabelCanvas(RW[i], cfg, K);
+                    (function (idx, w0, h0) {
+                        submit(idx, cv).then(function (r) { r.w = w0; r.h = h0; results[idx] = r; done++; },
+                            function (e) { failed = e; });
+                    })(i, cv.width, cv.height);
+                    drain();
+                    var y = yieldUI();
+                    if (y) {
+                        var el = (performance.now() - t0) / 1000, eta = done ? el / done * (total - done) : 0;
+                        progSet(done / total * 95, 'Label ' + fmtNum(done) + ' / ' + fmtNum(total) + ' · ' + ws.length + ' workers' +
+                            (nFiles > 1 ? ' · file ' + (Math.floor(i / perFile) + 1) + '/' + nFiles : '') +
+                            (done > 20 ? ' · ~' + (eta > 90 ? Math.round(eta / 60) + ' min' : Math.round(eta) + ' s') + ' left' : ''));
+                        await y;
+                    }
+                    /* file boundary: wait for this file's labels, then save it */
+                    if ((i + 1) % perFile === 0 || i === total - 1) {
+                        while (nextW < i + 1 && !failed && !PCANCEL) { await new Promise(function (r) { setTimeout(r, 15); }); drain(); }
+                        if (failed) throw failed;
+                        if (PCANCEL) break;
+                        drain(); await saveBlob(); fileStart = i + 1;
+                    }
+                }
+                if (PCANCEL) toast('PDF cancelled' + (fileNo ? ' — ' + fileNo + ' file(s) already saved' : ''));
+                else if (nFiles > 1) toast('✓ Saved ' + nFiles + ' PDF files (if some are missing, allow multiple downloads in your browser)');
+            } finally {
+                ws.forEach(function (w) { w.terminate(); });
+            }
+            if (failed) throw failed;
+        }
+
         async function genPDF() {
             if (!DATA.length) return;
             var cfg = C();
@@ -3505,7 +3666,8 @@
 
             /* FAST = JPEG @ 12px/mm (~305 dpi): ~5x quicker + much smaller for big batches. NORMAL = lossless PNG @ 18px/mm. */
             var fast = $('PFMT').value === 'fast';
-            if (!fast && total > 3000 && confirm(fmtNum(total) + ' labels in lossless mode will be slow and heavy.\n\nOK = use FAST mode (~305 dpi JPEG, much quicker)\nCancel = keep lossless')) {
+            var canPar = !!(window.Worker && window.OffscreenCanvas && window.CompressionStream && window.createImageBitmap);
+            if (!canPar && !fast && total > 3000 && confirm(fmtNum(total) + ' labels in lossless mode will be slow and heavy.\n\nOK = use FAST mode (~305 dpi JPEG, much quicker)\nCancel = keep lossless')) {
                 fast = true; $('PFMT').value = 'fast'; save();
             }
             var K = fast ? 12 : 18;
@@ -3514,8 +3676,14 @@
             var perFile = Math.max(lpp, Math.floor(Math.max(50, cfg.pch || 2000) / lpp) * lpp);
             var nFiles = Math.ceil(total / perFile);
 
-            progShow('GENERATING PDF…', '', 0);
+            progShow('GENERATING PDF…', 'Starting workers…', 0);
             await new Promise(function (r) { setTimeout(r, 30); });
+            var pool = await pdfPool();
+            if (pool) {
+                try { await genPDFParallel(pool, RW, cfg, K, fast, perFile, nFiles, lpp, isRoll, total); }
+                catch (e) { alert('PDF generation failed: ' + e.message); }
+                progHide(); return;
+            }
             var t0 = performance.now(), doc = null, fileNo = 0;
             var mk = function () {
                 return new jsPDF({
