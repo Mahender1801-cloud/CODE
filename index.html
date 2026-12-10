@@ -1207,7 +1207,33 @@
                         <button class="cbtn" onclick="xAll(true)">✓ ALL</button>
                         <button class="cbtn" onclick="xAll(false)">✕ NONE</button>
                         <button class="cbtn" id="xlt" onclick="xLight()">☀ LIGHT</button>
+                        <button class="cbtn" id="xbebtn" onclick="xBulkToggle()">✎ BULK EDIT</button>
+                        <button class="cbtn" id="xdupbtn" onclick="xMode('dup')" title="Show rows whose code appears more than once">⚠ DUPES</button>
+                        <button class="cbtn" id="xbadbtn" onclick="xMode('bad')" title="Show codes that are invalid for the chosen barcode type">✔ INVALID</button>
+                        <button class="cbtn" onclick="xExport('csv')" title="Download shown/selected rows as CSV">⬇ CSV</button>
+                        <button class="cbtn" onclick="xExport('xlsx')" title="Download shown/selected rows as Excel">⬇ XLSX</button>
                         <span id="xinfo"></span>
+                    </div>
+                    <div id="xbulk" style="display:none;padding:6px 8px;background:var(--panel);border-bottom:1px solid var(--border);gap:6px;flex-wrap:wrap;align-items:center">
+                        <select id="xbcol" onchange="xBulkPrev()"></select>
+                        <select id="xbop" onchange="xBulkUI()">
+                            <option value="replace">Find &amp; replace</option>
+                            <option value="prefix">Add prefix</option>
+                            <option value="suffix">Add suffix</option>
+                            <option value="set">Set value</option>
+                            <option value="seq">Serial number (start, step)</option>
+                            <option value="pad">Zero-pad number to length</option>
+                            <option value="trim">Trim spaces</option>
+                            <option value="nospace">Remove all spaces</option>
+                            <option value="upper">UPPERCASE</option>
+                            <option value="lower">lowercase</option>
+                        </select>
+                        <input type="text" id="xba" placeholder="find" oninput="xBulkPrev()" style="width:120px">
+                        <input type="text" id="xbb" placeholder="replace with" oninput="xBulkPrev()" style="width:120px">
+                        <label style="font-size:8px;color:var(--muted)"><input type="checkbox" id="xbcase" onchange="xBulkPrev()"> match case</label>
+                        <button class="cbtn acc" onclick="xBulkApply()">APPLY</button>
+                        <button class="cbtn" id="xbundo" onclick="xUndo()">↶ UNDO</button>
+                        <span id="xbinfo" style="font-size:8px;color:var(--muted);font-family:'Space Mono',monospace;flex-basis:100%"></span>
                     </div>
                     <div id="xtw">
                         <table class="xt">
@@ -1475,8 +1501,10 @@
         /* let the browser paint / handle clicks, but only every ~40ms so it costs nothing */
         function yieldUI() {
             var t = performance.now();
-            if (t - _yt < 40) return null;
-            _yt = t; return new Promise(function (r) { setTimeout(r, 0); });
+            if (t - _yt < 60) return null;
+            _yt = t;
+            /* MessageChannel isn't clamped/throttled like setTimeout, so big jobs don't crawl */
+            return new Promise(function (r) { var mc = new MessageChannel(); mc.port1.onmessage = function () { mc.port1.close(); r(); }; mc.port2.postMessage(0); });
         }
         function fmtNum(n) { return Number(n).toLocaleString(); }
 
@@ -1530,7 +1558,8 @@
             if (!rows.length) { alert('No data rows found.'); return; }
             DATA = rows; COLS = Object.keys(rows[0]);
             SELROWS = {}; XF = {}; XQ = ''; SELV++;
-            XCACHE = {}; XALL = null; XHEADKEY = ''; XLAST = null;
+            XCACHE = {}; XALL = null; XHEADKEY = ''; XLAST = null; XMODE = ''; XMS = null; XUNDO = [];
+            if ($('xdupbtn')) { $('xdupbtn').classList.remove('acc'); $('xbadbtn').classList.remove('acc'); }
             FIELDS.forEach(function (f) {
                 var m = COLS.find(function (c) { return c.toLowerCase() === String(f.col).toLowerCase() });
                 var m2 = COLS.find(function (c) { return c.toLowerCase().includes(f.key.toLowerCase()) });
@@ -2871,11 +2900,12 @@
             var okey = SELV + '|' + (sf && sf.col) + '|' + RW.length;
             if (updateEdInfo._k !== okey) {
                 updateEdInfo._k = okey;
-                var seenS = {}, oh = [];
-                for (var oi = 0; oi < RW.length; oi++) {
+                var seenS = {}, oh = [], CAP = 1500;
+                for (var oi = 0; oi < RW.length && oh.length < CAP; oi++) {
                     var s = getSKU(RW[oi]); if (seenS[s]) continue; seenS[s] = 1;
                     oh.push('<option value="' + eh(s) + '">' + eh(s) + '</option>');
                 }
+                if (RW.length > oi) oh.push('<option disabled>… ' + fmtNum(RW.length - oi) + ' more — select rows in DATA VIEW to edit them</option>');
                 sel.innerHTML = oh.join('');
             }
             sel.value = EDSKU;
@@ -3571,9 +3601,11 @@
                 XALL = new Array(n);
                 for (i = 0; i < n; i++) { var r = DATA[i], t = ''; for (var k = 0; k < COLS.length; k++) { var v = r[COLS[k]]; t += (v == null ? '' : v) + '\u0001'; } XALL[i] = t.toLowerCase(); }
             }
+            var modeSet = XMODE ? xModeSet() : null;
             var fcols = Object.keys(XF).filter(function (c) { return XF[c]; }).map(function (c) { return [xLow(c), XF[c]]; });
             for (i = 0; i < n; i++) {
                 if (XQ && XALL[i].indexOf(XQ) === -1) continue;
+                if (modeSet && !modeSet[i]) continue;
                 var ok = true;
                 for (var f = 0; f < fcols.length; f++) if (fcols[f][0][i].indexOf(fcols[f][1]) === -1) { ok = false; break; }
                 if (ok) out.push(i);
@@ -3683,6 +3715,160 @@
             SELV++;
             xRender(true); xInfo(); rp();
             toast(on ? ('✓ Selected ' + fmtNum(XVIS.length) + ' filtered row(s) for labels') : 'Cleared selection of filtered rows');
+        }
+
+        /* ============================================================
+           BULK EDIT · DUPLICATES · VALIDATION · EXPORT · UNDO  (Data View)
+           ============================================================ */
+        var XMODE = '', XMS = null, XUNDO = [];
+
+        function skuCol() { var f = FIELDS.find(function (x) { return x.key === 'sku' }); return (f && COLS.indexOf(f.col) > -1) ? f.col : null; }
+
+        /* Set of row indices that are duplicates ('dup') or invalid for the current barcode type ('bad'). Cached. */
+        function xModeSet() { return XMS ? XMS.set : {}; }
+        async function xMode(m) {
+            var other = m === 'dup' ? 'xbadbtn' : 'xdupbtn';
+            if (XMODE === m) { XMODE = ''; $('xdupbtn').classList.remove('acc'); $('xbadbtn').classList.remove('acc'); xRefresh(); return; }
+            var c = skuCol(); if (!c) { toast('Map the SKU field to a real column first'); return; }
+            var set = {}, n = DATA.length, i;
+            progShow(m === 'dup' ? 'FINDING DUPLICATES…' : 'VALIDATING CODES…', '', 0, null);
+            if (m === 'dup') {
+                var cnt = {};
+                for (i = 0; i < n; i++) { var v = String(DATA[i][c] == null ? '' : DATA[i][c]).trim(); cnt[v] = (cnt[v] || 0) + 1; }
+                for (i = 0; i < n; i++) { var v2 = String(DATA[i][c] == null ? '' : DATA[i][c]).trim(); if (cnt[v2] > 1) set[i] = true; }
+            } else {
+                var type = BTYPE === 'QR' ? null : BTYPE;
+                for (i = 0; i < n && !PCANCEL; i++) {
+                    var val = String(DATA[i][c] == null ? '' : DATA[i][c]).trim(), ok = val !== '';
+                    if (ok && type) { try { JsBarcode({}, val, { format: type, valid: function (v) { ok = !!v; } }); } catch (e) { ok = false; } }
+                    if (!ok) set[i] = true;
+                    var y = yieldUI(); if (y) { progSet(i / n * 100, fmtNum(i) + ' / ' + fmtNum(n)); await y; }
+                }
+            }
+            progHide();
+            if (PCANCEL) return;
+            XMODE = m; XMS = { set: set };
+            $('xdupbtn').classList.toggle('acc', m === 'dup'); $('xbadbtn').classList.toggle('acc', m === 'bad');
+            xRefresh();
+            toast((m === 'dup' ? '⚠ ' : '✔ ') + fmtNum(Object.keys(set).length) + (m === 'dup' ? ' rows share a code with another row' : ' rows are invalid for ' + (BTYPE)));
+        }
+
+        /* rows a bulk edit applies to: ticked rows if any, otherwise everything currently shown */
+        function xTargets() {
+            var sel = [];
+            if (selCount()) { for (var i = 0; i < DATA.length; i++) if (SELROWS[i]) sel.push(i); return sel; }
+            return XVIS;
+        }
+
+        function xBulkToggle() {
+            var b = $('xbulk'), on = b.style.display === 'none';
+            b.style.display = on ? 'flex' : 'none';
+            $('xbebtn').classList.toggle('acc', on);
+            if (on) {
+                $('xbcol').innerHTML = COLS.map(function (c) { return '<option value="' + eh(c) + '">' + eh(c) + '</option>'; }).join('');
+                var sc = skuCol(); if (sc) $('xbcol').value = sc;
+                xBulkUI();
+            }
+        }
+        function xBulkUI() {
+            var op = $('xbop').value, a = $('xba'), b = $('xbb');
+            var cfg = {
+                replace: ['find', 'replace with'], prefix: ['text to add', null], suffix: ['text to add', null], set: ['new value', null],
+                seq: ['start (e.g. 1000)', 'step (default 1)'], pad: ['total length (e.g. 8)', null]
+            }[op] || [null, null];
+            a.style.display = cfg[0] ? '' : 'none'; b.style.display = cfg[1] ? '' : 'none';
+            if (cfg[0]) a.placeholder = cfg[0]; if (cfg[1]) b.placeholder = cfg[1];
+            $('xbcase').parentNode.style.display = op === 'replace' ? '' : 'none';
+            xBulkPrev();
+        }
+        function xBulkFn() {
+            var op = $('xbop').value, a = $('xba').value, b = $('xbb').value, mc = $('xbcase').checked, n = 0;
+            var start = parseInt(a, 10), step = parseInt(b, 10) || 1;
+            var re = null;
+            if (op === 'replace' && a) re = new RegExp(a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), mc ? 'g' : 'gi');
+            return function (v) {
+                v = v == null ? '' : String(v);
+                switch (op) {
+                    case 'replace': return re ? v.replace(re, function () { return b; }) : v;
+                    case 'prefix': return a + v;
+                    case 'suffix': return v + a;
+                    case 'set': return a;
+                    case 'seq': return String((isNaN(start) ? 1 : start) + (n++) * step);
+                    case 'pad': var L = parseInt(a, 10) || 0; return /^\d+$/.test(v) ? v.padStart(L, '0') : v;
+                    case 'trim': return v.trim();
+                    case 'nospace': return v.replace(/\s+/g, '');
+                    case 'upper': return v.toUpperCase();
+                    case 'lower': return v.toLowerCase();
+                }
+                return v;
+            };
+        }
+        function xBulkPrev() {
+            if (!DATA.length || $('xbulk').style.display === 'none') return;
+            var col = $('xbcol').value, t = xTargets(), fn = xBulkFn(), ex = [];
+            for (var k = 0; k < Math.min(3, t.length); k++) { var o = DATA[t[k]][col]; ex.push('"' + (o == null ? '' : o) + '" → "' + fn(o) + '"'); }
+            $('xbinfo').textContent = 'Applies to ' + fmtNum(t.length) + (selCount() ? ' selected' : ' shown') + ' rows · ' + (ex.join('   ') || 'no rows');
+        }
+        function xChanged(col) {
+            delete XCACHE[col]; XALL = null; XMS = null; SELV++;
+            XVIS = xVisible();
+            var st = $('xtw').scrollTop; xRender(true); $('xtw').scrollTop = st; xInfo();
+            renderOvr(); rp(); save();
+        }
+        function xBulkApply() {
+            var col = $('xbcol').value, t = xTargets();
+            if (!t.length) { toast('No rows to edit'); return; }
+            var fn = xBulkFn(), log = [], i;
+            for (i = 0; i < t.length; i++) {
+                var r = DATA[t[i]], o = r[col], nv = fn(o);
+                if (String(o == null ? '' : o) !== nv) { log.push([t[i], col, o]); r[col] = nv; }
+            }
+            if (!log.length) { toast('Nothing changed'); return; }
+            XUNDO.push(log); if (XUNDO.length > 10) XUNDO.shift();
+            xChanged(col);
+            toast('✓ Edited ' + fmtNum(log.length) + ' cells in "' + col + '"  (↶ UNDO available)');
+        }
+        function xUndo() {
+            var log = XUNDO.pop(); if (!log) { toast('Nothing to undo'); return; }
+            var cols = {};
+            for (var i = 0; i < log.length; i++) { DATA[log[i][0]][log[i][1]] = log[i][2]; cols[log[i][1]] = 1; }
+            Object.keys(cols).forEach(function (c) { delete XCACHE[c]; });
+            xChanged(Object.keys(cols)[0]);
+            toast('↶ Undid ' + fmtNum(log.length) + ' edits');
+        }
+
+        /* double-click a cell to edit it in place */
+        function xCellEdit(td) {
+            var tr = td.parentNode, i = +tr.getAttribute('data-i'), k = Array.prototype.indexOf.call(tr.children, td) - 1;
+            if (k < 0 || isNaN(i)) return;
+            var col = COLS[k], old = DATA[i][col];
+            var inp = document.createElement('input'); inp.type = 'text'; inp.value = old == null ? '' : old; inp.style.cssText = 'width:100%;font-size:9.5px;padding:1px 3px';
+            td.textContent = ''; td.appendChild(inp); inp.focus(); inp.select();
+            var done = false;
+            var fin = function (save_) {
+                if (done) return; done = true;
+                var nv = inp.value;
+                if (save_ && String(old == null ? '' : old) !== nv) { DATA[i][col] = nv; XUNDO.push([[i, col, old]]); xChanged(col); }
+                else { td.textContent = old == null ? '' : old; }
+            };
+            inp.onblur = function () { fin(true); };
+            inp.onkeydown = function (e) { if (e.key === 'Enter') fin(true); else if (e.key === 'Escape') fin(false); e.stopPropagation(); };
+        }
+
+        function xExport(kind) {
+            var t = selCount() ? xTargets() : XVIS;
+            if (!t.length) { toast('Nothing to export'); return; }
+            var out = new Array(t.length);
+            for (var i = 0; i < t.length; i++) out[i] = DATA[t[i]];
+            if (kind === 'csv') {
+                var blob = new Blob(['﻿' + Papa.unparse({ fields: COLS, data: out.map(function (r) { return COLS.map(function (c) { return r[c] == null ? '' : r[c]; }); }) })], { type: 'text/csv;charset=utf-8' });
+                var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'barcode_data.csv';
+                document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+            } else {
+                var ws = XLSX.utils.json_to_sheet(out, { header: COLS }), wb = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(wb, ws, 'Data'); XLSX.writeFile(wb, 'barcode_data.xlsx');
+            }
+            toast('⬇ Exported ' + fmtNum(t.length) + ' rows');
         }
 
         function xLight() { XLIGHT = !XLIGHT; buildXT(); save(); }
@@ -3881,6 +4067,7 @@
             window._cfgLogoColOn = $('tgLGC') && $('tgLGC').checked;
         })();
 
+        $('xtb').addEventListener('dblclick', function (e) { var td = e.target.closest && e.target.closest('td'); if (td && td.tagName === 'TD') xCellEdit(td); });
         (function () {
             var raf = 0;
             $('xtw').addEventListener('scroll', function () { if (raf) return; raf = requestAnimationFrame(function () { raf = 0; xRender(false); }); });
