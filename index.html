@@ -605,10 +605,13 @@
         .xc { width: 32px; min-width: 32px; text-align: center !important }
 
         .xt tbody tr { background: var(--bg); color: var(--text); cursor: pointer }
-        .xt tbody tr:nth-child(even) { background: #121212 }
+        .xt tbody tr.xe { background: #121212 }
+        .xt tbody tr { height: 22px }
+        .xt tbody tr.xsp, .xt tbody tr.xsp:hover { background: transparent; cursor: default }
+        .xt tbody tr.xsp td { padding: 0; border: 0 }
         .xt tbody tr:hover { background: #1b1b12 }
         .xt tbody tr.xon { background: rgba(200, 255, 0, .07) }
-        .xt tbody tr.xon:nth-child(even) { background: rgba(200, 255, 0, .1) }
+        .xt tbody tr.xon.xe { background: rgba(200, 255, 0, .1) }
         .xt tbody td:first-child input { accent-color: var(--accent) }
 
         /* light view — same accent family, paper background */
@@ -618,10 +621,10 @@
         #pv-data.light .xt thead tr.xfr th { background: #f1f1ea }
         #pv-data.light .xf { background: #fff; border-color: #ccccc0; color: #222 }
         #pv-data.light .xt tbody tr { background: #fff; color: #232323 }
-        #pv-data.light .xt tbody tr:nth-child(even) { background: #f6f6ef }
+        #pv-data.light .xt tbody tr.xe { background: #f6f6ef }
         #pv-data.light .xt tbody tr:hover { background: #eef3d5 }
         #pv-data.light .xt tbody tr.xon { background: #e4efc2 }
-        #pv-data.light .xt tbody tr.xon:nth-child(even) { background: #dfecb8 }
+        #pv-data.light .xt tbody tr.xon.xe { background: #dfecb8 }
 
         /* ===== RESPONSIVE — phones & narrow windows ===== */
         @media (max-width: 860px) {
@@ -716,6 +719,7 @@
                                 <div style="display:flex;gap:5px">
                                     <select id="gssheets" style="flex:1" onchange="showSheetMeta()"></select>
                                     <button class="cbtn acc" onclick="loadSheetData()">LOAD ⬇</button>
+                                    <button class="cbtn" id="gscache" style="display:none" onclick="loadSheetCache()" title="Load the saved local copy instantly">⚡ CACHED</button>
                                 </div>
                                 <div id="gsmeta" style="font-size:8px;color:var(--muted);margin-top:5px;line-height:1.5"></div>
                             </div>
@@ -1138,6 +1142,16 @@
                             <div class="fg"><label>GAP H</label><input type="number" id="PGH" value="2" min="0" max="20" step="0.5" onchange="rp();save()"></div>
                             <div class="fg"><label>GAP V</label><input type="number" id="PGV" value="3" min="0" max="20" step="0.5" onchange="rp();save()"></div>
                         </div>
+                        <div class="sh">PDF EXPORT (BIG BATCHES)</div>
+                        <div class="g2">
+                            <div class="fg"><label>QUALITY</label>
+                                <select id="PFMT" onchange="save()">
+                                    <option value="normal">Lossless PNG (sharpest)</option>
+                                    <option value="fast">FAST · JPEG ~305dpi</option>
+                                </select>
+                            </div>
+                            <div class="fg"><label>MAX LABELS / PDF FILE</label><input type="number" id="PCH" value="2000" min="50" step="100" onchange="save()"></div>
+                        </div>
                         <div class="sh">MARGINS (MM)</div>
                         <div class="g4">
                             <div class="fg"><label>TOP</label><input type="number" id="PMT" value="10" min="0" max="50" step="0.5" onchange="rp();save()"></div>
@@ -1211,6 +1225,7 @@
             <div id="pb"></div>
         </div>
         <div id="psub"></div>
+        <button class="cbtn" id="pcancel" style="display:none" onclick="progCancel()">✕ CANCEL</button>
     </div>
 
     <div id="cellins">
@@ -1384,6 +1399,7 @@
                 logoOn: b('tgLG'), logoSz: n('LGS', 28), logoShape: s('LGSH'),
                 logoColOn: b('tgLGC'), logoCol: s('LGCOL') || '#000000', logoColMode: s('LGCM'),
                 lbcCol: s('LBCC') || '#b4b4b4',
+                pch: n('PCH', 2000),
 
                 /* ---- layout mode + SKU header ---- */
                 mode: (s('LMODE') === 'table') ? 'table' : 'flow',
@@ -1431,11 +1447,36 @@
         }
 
         /* Rows used for labels: the user's selection from Data View, else every row. */
+        /* Memoised: recomputed only when DATA / selection changed (SELV bump). */
+        var SELV = 0, _rowsC = null, _rowsV = -1, _selN = 0;
         function rows() {
-            var picked = DATA.filter(function (_, i) { return SELROWS[i]; });
-            return picked.length ? picked : DATA;
+            if (_rowsC && _rowsV === SELV) return _rowsC;
+            var picked = [];
+            for (var i = 0; i < DATA.length; i++) if (SELROWS[i]) picked.push(DATA[i]);
+            _selN = picked.length;
+            _rowsC = picked.length ? picked : DATA; _rowsV = SELV;
+            return _rowsC;
         }
-        function selCount() { return Object.keys(SELROWS).filter(function (k) { return SELROWS[k]; }).length; }
+        function selCount() { rows(); return _selN; }
+
+        /* Shared progress overlay (file load, sheet load, PDF) with cancel + yielding */
+        var PCANCEL = false, _pcb = null, _yt = 0;
+        function progShow(title, sub, pct, onCancel) {
+            PCANCEL = false; _pcb = onCancel || null;
+            $('ptxt').textContent = title; $('psub').textContent = sub || ''; $('pb').style.width = (pct || 0) + '%';
+            $('pcancel').style.display = 'inline-block';
+            $('prog').classList.add('on');
+        }
+        function progSet(pct, sub) { if (pct != null) $('pb').style.width = pct + '%'; if (sub != null) $('psub').textContent = sub; }
+        function progHide() { $('prog').classList.remove('on'); _pcb = null; }
+        function progCancel() { PCANCEL = true; if (_pcb) { try { _pcb(); } catch (e) { } } }
+        /* let the browser paint / handle clicks, but only every ~40ms so it costs nothing */
+        function yieldUI() {
+            var t = performance.now();
+            if (t - _yt < 40) return null;
+            _yt = t; return new Promise(function (r) { setTimeout(r, 0); });
+        }
+        function fmtNum(n) { return Number(n).toLocaleString(); }
 
         /* effective style for a field's VALUE cell / print line (override → global default) */
         function fstyle(f, cfg) {
@@ -1486,7 +1527,8 @@
             });
             if (!rows.length) { alert('No data rows found.'); return; }
             DATA = rows; COLS = Object.keys(rows[0]);
-            SELROWS = {}; XF = {}; XQ = '';
+            SELROWS = {}; XF = {}; XQ = ''; SELV++;
+            XCACHE = {}; XALL = null; XHEADKEY = ''; XLAST = null;
             FIELDS.forEach(function (f) {
                 var m = COLS.find(function (c) { return c.toLowerCase() === String(f.col).toLowerCase() });
                 var m2 = COLS.find(function (c) { return c.toLowerCase().includes(f.key.toLowerCase()) });
@@ -1506,16 +1548,54 @@
         function loadFile(f) {
             if (!f) return;
             var ext = f.name.split('.').pop().toLowerCase();
+            var worker = null;
+            progShow('READING FILE…', f.name + ' · ' + (f.size / 1048576).toFixed(1) + ' MB', 2, function () {
+                if (worker) { worker.terminate(); worker = null; }
+            });
             var r = new FileReader();
+            r.onprogress = function (e) { if (e.lengthComputable) progSet(e.loaded / e.total * 30); };
+            r.onerror = function () { progHide(); alert('Could not read the file.'); };
+            var done = function (rows) { progHide(); if (!PCANCEL) ingest(rows, f.name); };
+            var fail = function (err) { progHide(); if (!PCANCEL) alert('Error: ' + (err && err.message || err)); };
             r.onload = function (e) {
-                var rows = [];
+                if (PCANCEL) { progHide(); return; }
+                progSet(35, 'Parsing…');
+                if (ext === 'csv') {
+                    setTimeout(function () {
+                        try { done(Papa.parse(e.target.result, { header: true, skipEmptyLines: true }).data); } catch (err) { fail(err); }
+                    }, 20);
+                    return;
+                }
+                /* Excel: parse ONLY the first sheet, skip styles/formulas/HTML (big speed + memory win),
+                   inside a Web Worker so the page never freezes. Falls back to the main thread. */
+                var OPTS = { type: 'array', sheets: 0, dense: true, cellStyles: false, cellHTML: false, cellFormula: false, cellNF: false, cellText: false };
+                var mainThread = function () {
+                    setTimeout(function () {
+                        try {
+                            var wb = XLSX.read(new Uint8Array(e.target.result), OPTS);
+                            done(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' }));
+                        } catch (err) { fail(err); }
+                    }, 20);
+                };
                 try {
-                    if (ext === 'csv') { rows = Papa.parse(e.target.result, { header: true, skipEmptyLines: true }).data; }
-                    else { var wb = XLSX.read(e.target.result, { type: 'binary' }); rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' }); }
-                } catch (err) { alert('Error: ' + err.message); return; }
-                ingest(rows, f.name);
+                    var src = "importScripts('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');" +
+                        "onmessage=function(m){try{var wb=XLSX.read(m.data.buf,m.data.o);" +
+                        "postMessage({rows:XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''})});}" +
+                        "catch(x){postMessage({error:String(x&&x.message||x)});}};";
+                    var url = URL.createObjectURL(new Blob([src], { type: 'application/javascript' }));
+                    worker = new Worker(url);
+                    var ticker = setInterval(function () { var p = parseFloat($('pb').style.width) || 35; if (p < 92) progSet(p + (92 - p) * 0.04); }, 300);
+                    var end = function () { clearInterval(ticker); URL.revokeObjectURL(url); };
+                    worker.onmessage = function (m) {
+                        end(); if (worker) { worker.terminate(); worker = null; }
+                        if (m.data.error) fail(new Error(m.data.error)); else done(m.data.rows);
+                    };
+                    worker.onerror = function () { end(); if (worker) { worker.terminate(); worker = null; } if (!PCANCEL) mainThread(); };
+                    var copy = e.target.result.slice(0);
+                    worker.postMessage({ buf: copy, o: OPTS }, [copy]);
+                } catch (werr) { mainThread(); }
             };
-            if (ext === 'csv') r.readAsText(f); else r.readAsBinaryString(f);
+            if (ext === 'csv') r.readAsText(f); else r.readAsArrayBuffer(f);
         }
 
         function dlTpl() {
@@ -1535,21 +1615,32 @@
         /* ============================================================
            GOOGLE SHEETS CONNECTOR (Apps Script Web App + local cache)
            ============================================================ */
+        /* Script v2: tiny 'meta' (no per-tab header reads), 'headers', and 'rows' which returns a
+           bounded block of plain arrays — so a heavy sheet is fetched in parallel chunks instead of
+           one giant getDataRange()+JSON call. Old v1 scripts keep working (client falls back). */
         var GS_CODE = [
+            '/* Barcode connector v2 */',
             'function doGet(e) {',
+            '  var p = (e && e.parameter) || {};',
             '  var ss = SpreadsheetApp.getActiveSpreadsheet();',
-            "  var action = (e && e.parameter && e.parameter.action) || 'meta';",
+            "  var action = p.action || 'meta';",
             '  var out = {};',
             "  if (action === 'meta') {",
-            '    out = { spreadsheet: ss.getName(), sheets: ss.getSheets().map(function (s) {',
-            '      var lc = s.getLastColumn(), lr = s.getLastRow();',
-            '      return { name: s.getName(), rows: Math.max(0, lr - 1),',
-            '        headers: (lc > 0 && lr > 0) ? s.getRange(1, 1, 1, lc).getDisplayValues()[0] : [] };',
+            '    out = { v: 2, spreadsheet: ss.getName(), sheets: ss.getSheets().map(function (s) {',
+            '      return { name: s.getName(), rows: Math.max(0, s.getLastRow() - 1), cols: s.getLastColumn() };',
             '    }) };',
-            "  } else if (action === 'data') {",
-            '    var s = ss.getSheetByName(e.parameter.sheet);',
-            "    if (!s) { out = { error: 'Sheet not found: ' + e.parameter.sheet }; }",
-            '    else {',
+            '  } else {',
+            '    var s = ss.getSheetByName(p.sheet);',
+            "    if (!s) { out = { error: 'Sheet not found: ' + p.sheet }; }",
+            "    else if (action === 'headers') {",
+            '      var lc = s.getLastColumn();',
+            '      out = { headers: (lc > 0 && s.getLastRow() > 0) ? s.getRange(1, 1, 1, lc).getDisplayValues()[0] : [] };',
+            "    } else if (action === 'rows') {",
+            '      var lr = s.getLastRow(), cols = s.getLastColumn();',
+            '      var st = Math.max(2, parseInt(p.start, 10) || 2);',
+            '      var n = Math.max(0, Math.min(parseInt(p.count, 10) || 2000, lr - st + 1));',
+            '      out = { last: lr, start: st, rows: (n > 0 && cols > 0) ? s.getRange(st, 1, n, cols).getDisplayValues() : [] };',
+            "    } else if (action === 'data') {",
             '      var v = s.getDataRange().getDisplayValues();',
             '      var h = v.shift() || [];',
             '      out = { headers: h, rows: v.map(function (r) {',
@@ -1663,26 +1754,132 @@
             toast('✓ Connected — ' + j.sheets.length + ' sheet tab(s) detected');
         }
 
-        function showSheetMeta() {
+        function gsUrl(conn, qs) { return conn.url + (conn.url.indexOf('?') > -1 ? '&' : '?') + qs; }
+
+        /* fetch JSON with retries (Apps Script occasionally 500s / times out under load) */
+        async function gsFetch(url, signal) {
+            var err;
+            for (var a = 0; a < 3; a++) {
+                try {
+                    var r = await fetch(url, { signal: signal });
+                    return await r.json();
+                } catch (e) {
+                    if (e && e.name === 'AbortError') throw e;
+                    err = e; await new Promise(function (ok) { setTimeout(ok, 600 * (a + 1)); });
+                }
+            }
+            throw err;
+        }
+
+        /* ---- local cache (IndexedDB) so a heavy sheet needn't be re-downloaded every visit ---- */
+        function idb() {
+            return new Promise(function (res, rej) {
+                if (!window.indexedDB) { rej(new Error('no idb')); return; }
+                var q = indexedDB.open('cgv2_cache', 1);
+                q.onupgradeneeded = function () { q.result.createObjectStore('sheets'); };
+                q.onsuccess = function () { res(q.result); };
+                q.onerror = function () { rej(q.error); };
+            });
+        }
+        async function cachePut(key, val) {
+            try { var d = await idb(); await new Promise(function (res) { var t = d.transaction('sheets', 'readwrite'); t.objectStore('sheets').put(val, key); t.oncomplete = res; t.onerror = res; }); } catch (e) { }
+        }
+        async function cacheGet(key) {
+            try { var d = await idb(); return await new Promise(function (res) { var q = d.transaction('sheets').objectStore('sheets').get(key); q.onsuccess = function () { res(q.result || null); }; q.onerror = function () { res(null); }; }); }
+            catch (e) { return null; }
+        }
+        function gsKey(sheet) { return GS.connId + '|' + sheet; }
+        function rowsToObjs(headers, arr) {
+            var names = headers.map(function (c, i) { return String(c || ('Column ' + (i + 1))); });
+            var out = new Array(arr.length), n = names.length;
+            for (var i = 0; i < arr.length; i++) { var r = arr[i], o = {}; for (var k = 0; k < n; k++) o[names[k]] = r[k]; out[i] = o; }
+            return out;
+        }
+
+        async function showSheetMeta() {
             if (!GS.meta) return;
-            var s = GS.meta.sheets.find(function (x) { return x.name === $('gssheets').value });
-            $('gsmeta').textContent = s ? ('Columns detected: ' + (s.headers.filter(Boolean).join(' · ') || '— none —')) : '';
+            var name = $('gssheets').value;
+            var s = GS.meta.sheets.find(function (x) { return x.name === name });
+            var el = $('gsmeta');
+            $('gscache').style.display = 'none';
+            if (!s) { el.textContent = ''; return; }
+            var conn = CONNS.find(function (c) { return c.id === GS.connId });
+            if (!s.headers && GS.meta.v >= 2 && conn) {
+                el.textContent = 'Reading columns…';
+                try { var h = await gsFetch(gsUrl(conn, 'action=headers&sheet=' + encodeURIComponent(name))); s.headers = h.headers || []; }
+                catch (e) { s.headers = []; }
+                if ($('gssheets').value !== name) return;
+            }
+            var t = 'Columns detected: ' + ((s.headers || []).filter(Boolean).join(' · ') || '— none —');
+            if (!(GS.meta.v >= 2)) t += '\n⚡ Faster loading for big sheets: re-copy the script below, paste it in Apps Script and deploy a NEW VERSION.';
+            el.style.whiteSpace = 'pre-line'; el.textContent = t;
+            var c = await cacheGet(gsKey(name));
+            if (c && $('gssheets').value === name) {
+                var mins = Math.max(1, Math.round((Date.now() - c.ts) / 60000));
+                $('gscache').style.display = 'inline-block';
+                $('gscache').title = fmtNum(c.rows.length) + ' rows · saved ' + (mins < 120 ? mins + ' min' : Math.round(mins / 60) + ' h') + ' ago';
+            }
+        }
+
+        async function loadSheetCache() {
+            var conn = CONNS.find(function (c) { return c.id === GS.connId }); if (!conn) return;
+            var sheet = $('gssheets').value;
+            var c = await cacheGet(gsKey(sheet));
+            if (!c) { toast('No cached copy — use LOAD ⬇'); return; }
+            conn.lastSheet = sheet; saveConns();
+            ingest(rowsToObjs(c.headers, c.rows), conn.name + ' › ' + sheet + ' (cached)');
+            toast('⚡ Loaded ' + fmtNum(c.rows.length) + ' cached rows — press LOAD ⬇ to refresh from Google');
         }
 
         async function loadSheetData() {
             var conn = CONNS.find(function (c) { return c.id === GS.connId }); if (!conn) { alert('Connect to a sheet first.'); return; }
             var sheet = $('gssheets').value;
-            toast('Loading "' + sheet + '"…');
-            var j;
+            var info = GS.meta.sheets.find(function (x) { return x.name === sheet });
+            var ac = new AbortController();
+            progShow('LOADING GOOGLE SHEET…', '"' + sheet + '"', 2, function () { ac.abort(); });
             try {
-                var r = await fetch(conn.url + (conn.url.indexOf('?') > -1 ? '&' : '?') + 'action=data&sheet=' + encodeURIComponent(sheet));
-                j = await r.json();
-            } catch (e) { alert('Failed to load sheet data: ' + e.message); return; }
-            if (j.error) { alert(j.error); return; }
-            if (!j.rows || !j.rows.length) { alert('Sheet "' + sheet + '" has no data rows.'); return; }
-            conn.lastSheet = sheet; saveConns();
-            ingest(j.rows, conn.name + ' › ' + sheet);
-            toast('✓ Loaded ' + j.rows.length + ' rows from ' + conn.name);
+                if (!(GS.meta.v >= 2)) {
+                    /* v1 script: single big call (kept for already-deployed scripts) */
+                    var j = await gsFetch(gsUrl(conn, 'action=data&sheet=' + encodeURIComponent(sheet)), ac.signal);
+                    progHide();
+                    if (j.error) { alert(j.error); return; }
+                    if (!j.rows || !j.rows.length) { alert('Sheet "' + sheet + '" has no data rows.'); return; }
+                    conn.lastSheet = sheet; saveConns();
+                    ingest(j.rows, conn.name + ' › ' + sheet);
+                    toast('✓ Loaded ' + fmtNum(j.rows.length) + ' rows — update the script for much faster loads on big sheets');
+                    return;
+                }
+                if (!info.headers) { var hh = await gsFetch(gsUrl(conn, 'action=headers&sheet=' + encodeURIComponent(sheet)), ac.signal); info.headers = hh.headers || []; }
+                var CH = 2000, base = gsUrl(conn, 'action=rows&sheet=' + encodeURIComponent(sheet) + '&count=' + CH + '&start=');
+                var first = await gsFetch(base + 2, ac.signal);
+                if (first.error) { progHide(); alert(first.error); return; }
+                var total = Math.max(0, first.last - 1), nCh = Math.ceil(total / CH), parts = [first.rows], got = first.rows.length, next = 1;
+                progSet(5, fmtNum(got) + ' / ' + fmtNum(total) + ' rows');
+                async function worker() {
+                    while (next < nCh) {
+                        var k = next++;
+                        var d = await gsFetch(base + (2 + k * CH), ac.signal);
+                        if (d.error) throw new Error(d.error);
+                        parts[k] = d.rows; got += d.rows.length;
+                        progSet(5 + 90 * got / Math.max(1, total), fmtNum(got) + ' / ' + fmtNum(total) + ' rows');
+                    }
+                }
+                await Promise.all([worker(), worker(), worker(), worker()]);
+                var all = [].concat.apply([], parts);
+                /* drop fully blank rows, same as file import */
+                all = all.filter(function (r) { return r.some(function (v) { return v !== '' && v != null; }); });
+                progHide();
+                if (!all.length) { alert('Sheet "' + sheet + '" has no data rows.'); return; }
+                conn.lastSheet = sheet; saveConns();
+                cachePut(gsKey(sheet), { ts: Date.now(), headers: info.headers, rows: all });
+                ingest(rowsToObjs(info.headers, all), conn.name + ' › ' + sheet);
+                toast('✓ Loaded ' + fmtNum(all.length) + ' rows from ' + conn.name);
+                showSheetMeta();
+            } catch (e) {
+                progHide();
+                if (!(e && e.name === 'AbortError')) alert('Failed to load sheet data: ' + (e && e.message || e));
+                else toast('Load cancelled');
+            }
         }
 
         /* ============================================================
@@ -2668,10 +2865,18 @@
         function updateEdInfo(RW) {
             var sel = $('edpick');
             if (!sel) return;
-            sel.innerHTML = RW.map(function (r) {
-                var s = getSKU(r);
-                return '<option value="' + eh(s) + '"' + (s === EDSKU ? ' selected' : '') + '>' + eh(s) + '</option>';
-            }).join('');
+            var sf = FIELDS.find(function (x) { return x.key === 'sku' });
+            var okey = SELV + '|' + (sf && sf.col) + '|' + RW.length;
+            if (updateEdInfo._k !== okey) {
+                updateEdInfo._k = okey;
+                var seenS = {}, oh = [];
+                for (var oi = 0; oi < RW.length; oi++) {
+                    var s = getSKU(RW[oi]); if (seenS[s]) continue; seenS[s] = 1;
+                    oh.push('<option value="' + eh(s) + '">' + eh(s) + '</option>');
+                }
+                sel.innerHTML = oh.join('');
+            }
+            sel.value = EDSKU;
             var m = $('edmode'), h = $('edhint');
             var isT = ($('LMODE').value === 'table');
             if (m) m.textContent = isT ? '⊞ TABLE MODE' : '≡ FLOW MODE';
@@ -3266,43 +3471,77 @@
             var total = RW.length;
             if (!total) { alert('No rows selected — nothing to print.'); return; }
 
-            $('pb').style.width = '0%';
-            $('psub').textContent = '';
-            $('prog').classList.add('on');
+            /* FAST = JPEG @ 12px/mm (~305 dpi): ~5x quicker + much smaller for big batches. NORMAL = lossless PNG @ 18px/mm. */
+            var fast = $('PFMT').value === 'fast';
+            if (!fast && total > 3000 && confirm(fmtNum(total) + ' labels in lossless mode will be slow and heavy.\n\nOK = use FAST mode (~305 dpi JPEG, much quicker)\nCancel = keep lossless')) {
+                fast = true; $('PFMT').value = 'fast'; save();
+            }
+            var K = fast ? 12 : 18;
 
-            var doc = new jsPDF({
-                orientation: isRoll ? (cfg.lw > cfg.lh ? 'landscape' : 'portrait') : cfg.por,
-                unit: 'mm',
-                format: isRoll ? [cfg.lw, cfg.lh] : cfg.psz
-            });
+            /* split huge jobs into several PDF files so memory stays bounded */
+            var perFile = Math.max(lpp, Math.floor(Math.max(50, cfg.pch || 2000) / lpp) * lpp);
+            var nFiles = Math.ceil(total / perFile);
 
-            var K = 18; /* px per mm in PDF rasters (~457 dpi) — high quality */
+            progShow('GENERATING PDF…', '', 0);
+            await new Promise(function (r) { setTimeout(r, 30); });
+            var t0 = performance.now(), doc = null, fileNo = 0;
+            var mk = function () {
+                return new jsPDF({
+                    orientation: isRoll ? (cfg.lw > cfg.lh ? 'landscape' : 'portrait') : cfg.por,
+                    unit: 'mm',
+                    format: isRoll ? [cfg.lw, cfg.lh] : cfg.psz
+                });
+            };
+            var saveDoc = async function () {
+                fileNo++;
+                var name = nFiles > 1 ? 'barcode_labels_part' + fileNo + 'of' + nFiles + '.pdf' : 'barcode_labels.pdf';
+                progSet(null, 'Saving ' + name + '…');
+                await new Promise(function (r) { setTimeout(r, 120); });
+                doc.save(name);
+                doc = null;
+                if (fileNo < nFiles) await new Promise(function (r) { setTimeout(r, 700); });   /* let the browser accept consecutive downloads */
+            };
 
+            var i = 0;
             try {
-                for (var i = 0; i < total; i++) {
-                    var pos = i % lpp;
-                    if (i > 0 && pos === 0) doc.addPage();
+                for (i = 0; i < total; i++) {
+                    if (PCANCEL) break;
+                    var inFile = i % perFile;
+                    if (inFile === 0) doc = mk();
+                    var pos = inFile % lpp;
+                    if (inFile > 0 && pos === 0) doc.addPage();
 
                     var ci2 = isRoll ? 0 : pos % cfg.ppr;
                     var ri2 = isRoll ? 0 : Math.floor(pos / cfg.ppr);
                     var lx = isRoll ? 0 : (cfg.pml + ci2 * (cfg.lw + cfg.pgh));
                     var ly = isRoll ? 0 : (cfg.pmt + ri2 * (cfg.lh + cfg.pgv));
 
-                    $('psub').textContent = 'Label ' + (i + 1) + ' / ' + total;
-                    $('pb').style.width = ((i / total) * 92) + '%';
-
                     var cv = await renderLabelCanvas(RW[i], cfg, K);
-                    doc.addImage(cv.toDataURL('image/png'), 'PNG', lx, ly, cfg.lw, cfg.lh, undefined, 'FAST');
-                }
+                    if (fast) {
+                        /* JPEG has no alpha — renderLabelCanvas already paints a white base */
+                        doc.addImage(cv.toDataURL('image/jpeg', 0.95), 'JPEG', lx, ly, cfg.lw, cfg.lh, undefined, 'FAST');
+                    } else {
+                        doc.addImage(cv.toDataURL('image/png'), 'PNG', lx, ly, cfg.lw, cfg.lh, undefined, 'FAST');
+                    }
+                    cv.width = cv.height = 0;      /* release canvas memory immediately */
 
-                $('pb').style.width = '100%';
-                $('psub').textContent = 'Saving…';
-                await new Promise(function (r) { setTimeout(r, 250); });
-                doc.save('barcode_labels.pdf');
+                    var y = yieldUI();
+                    if (y) {
+                        var el = (performance.now() - t0) / 1000, done = i + 1;
+                        var eta = el / done * (total - done);
+                        progSet(done / total * 95, 'Label ' + fmtNum(done) + ' / ' + fmtNum(total) +
+                            (nFiles > 1 ? ' · file ' + (Math.floor(i / perFile) + 1) + '/' + nFiles : '') +
+                            ' · ~' + (eta > 90 ? Math.round(eta / 60) + ' min' : Math.round(eta) + ' s') + ' left');
+                        await y;
+                    }
+                    if ((i + 1) % perFile === 0 || i === total - 1) await saveDoc();
+                }
+                if (PCANCEL) { doc = null; toast('PDF cancelled' + (fileNo ? ' — ' + fileNo + ' file(s) already saved' : '')); }
+                else if (nFiles > 1) toast('✓ Saved ' + nFiles + ' PDF files (if some are missing, allow multiple downloads in your browser)');
             } catch (e) {
-                alert('PDF generation failed: ' + e.message);
+                alert('PDF generation failed at label ' + (i + 1) + ': ' + e.message);
             }
-            $('prog').classList.remove('on');
+            progHide();
         }
 
         /* ============================================================
@@ -3310,24 +3549,82 @@
            ============================================================ */
         var XF = {};            /* per-column text filters */
         var XQ = '';            /* global search */
+        var XCACHE = {};        /* lowercase column cache: col -> array */
+        var XALL = null;        /* lowercase "all columns" string per row */
+        var XVIS = [], XWIN = { s: -1, e: -1 }, XROWH = 22, XBUF = 30, XHEADKEY = '', XLAST = null;
 
-        function xMatch(i) {
-            var r = DATA[i];
-            if (XQ) {
-                var hit = COLS.some(function (c) { return String(r[c] == null ? '' : r[c]).toLowerCase().indexOf(XQ) > -1; });
-                if (!hit) return false;
+        function xLow(c) {
+            var a = XCACHE[c];
+            if (!a) {
+                a = XCACHE[c] = new Array(DATA.length);
+                for (var i = 0; i < DATA.length; i++) { var v = DATA[i][c]; a[i] = (v == null ? '' : String(v)).toLowerCase(); }
             }
-            for (var c in XF) {
-                if (!XF[c]) continue;
-                if (String(r[c] == null ? '' : r[c]).toLowerCase().indexOf(XF[c]) === -1) return false;
-            }
-            return true;
+            return a;
         }
 
+        /* indices of rows matching search + column filters (uses cached lowercase text) */
         function xVisible() {
-            var out = [];
-            for (var i = 0; i < DATA.length; i++) if (xMatch(i)) out.push(i);
+            var n = DATA.length, out = [], i;
+            if (XQ && !XALL) {
+                XALL = new Array(n);
+                for (i = 0; i < n; i++) { var r = DATA[i], t = ''; for (var k = 0; k < COLS.length; k++) { var v = r[COLS[k]]; t += (v == null ? '' : v) + '\u0001'; } XALL[i] = t.toLowerCase(); }
+            }
+            var fcols = Object.keys(XF).filter(function (c) { return XF[c]; }).map(function (c) { return [xLow(c), XF[c]]; });
+            for (i = 0; i < n; i++) {
+                if (XQ && XALL[i].indexOf(XQ) === -1) continue;
+                var ok = true;
+                for (var f = 0; f < fcols.length; f++) if (fcols[f][0][i].indexOf(fcols[f][1]) === -1) { ok = false; break; }
+                if (ok) out.push(i);
+            }
             return out;
+        }
+
+        function xInfo() {
+            var nSel = selCount();
+            $('xinfo').textContent = fmtNum(XVIS.length) + ' shown · ' + fmtNum(DATA.length) + ' total · ' + (nSel ? fmtNum(nSel) + ' selected → labels' : 'none selected (all rows print)');
+            $('tnd').textContent = nSel ? (fmtNum(nSel) + '/' + fmtNum(DATA.length)) : fmtNum(DATA.length);
+        }
+
+        /* header + filter row: rebuilt only when columns change, so typing in a filter keeps focus */
+        function xHead() {
+            var key = COLS.join('\u0001') + '|' + (XLIGHT ? 1 : 0);
+            if (key === XHEADKEY) return;
+            XHEADKEY = key;
+            var head = '<tr><th class="xc">✓</th>' +
+                COLS.map(function (c) { return '<th title="' + eh(c) + '">' + eh(c) + '</th>'; }).join('') + '</tr>';
+            head += '<tr class="xfr"><th class="xc"></th>' +
+                COLS.map(function (c) {
+                    return '<th><input type="text" class="xf" placeholder="filter…" value="' + eh(XF[c] || '') +
+                        '" oninput="xFilter(\'' + eh(c).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + '\',this.value)"></th>';
+                }).join('') + '</tr>';
+            $('xth').innerHTML = head;
+        }
+
+        /* Virtual scrolling: only the rows in view (+buffer) exist in the DOM, however many rows are loaded. */
+        function xRender(force) {
+            var w = $('xtw'), n = XVIS.length, body = $('xtb');
+            if (!n) {
+                XWIN = { s: -1, e: -1 };
+                body.innerHTML = '<tr><td colspan="' + (COLS.length + 1) + '" style="padding:14px;text-align:center;color:var(--muted)">No rows match the filters</td></tr>';
+                return;
+            }
+            var hh = $('xth').offsetHeight || 52;
+            var viewH = w.clientHeight || 600;
+            var top = Math.max(0, w.scrollTop - hh);
+            var s = Math.max(0, Math.floor(top / XROWH) - XBUF);
+            var e = Math.min(n, Math.ceil((top + viewH) / XROWH) + XBUF);
+            if (!force && s >= XWIN.s && e <= XWIN.e && (s - XWIN.s < XBUF / 2 || s === 0) && (XWIN.e - e < XBUF / 2 || e === n)) return;
+            XWIN = { s: s, e: e };
+            var h = '<tr class="xsp" style="height:' + (s * XROWH) + 'px"><td colspan="' + (COLS.length + 1) + '"></td></tr>';
+            for (var p = s; p < e; p++) {
+                var i = XVIS[p], r = DATA[i], on = SELROWS[i];
+                h += '<tr data-i="' + i + '" data-p="' + p + '" class="' + ((p & 1) ? 'xe' : '') + (on ? ' xon' : '') + '" onclick="xRow(event,' + i + ',' + p + ')">' +
+                    '<td class="xc"><input type="checkbox" ' + (on ? 'checked' : '') + ' onclick="event.stopPropagation();xRow(event,' + i + ',' + p + ')"></td>';
+                for (var k = 0; k < COLS.length; k++) { var v = r[COLS[k]]; v = (v == null ? '' : eh(v)); h += '<td title="' + v + '">' + v + '</td>'; }
+                h += '</tr>';
+            }
+            h += '<tr class="xsp" style="height:' + ((n - e) * XROWH) + 'px"><td colspan="' + (COLS.length + 1) + '"></td></tr>';
+            body.innerHTML = h;
         }
 
         function buildXT() {
@@ -3337,53 +3634,53 @@
             $('xtw').style.display = 'block';
             $('pv-data').classList.toggle('light', XLIGHT);
             $('xlt').innerHTML = XLIGHT ? '🌙 DARK' : '☀ LIGHT';
-
-            /* header + filter row */
-            var head = '<tr><th class="xc">✓</th>' +
-                COLS.map(function (c) { return '<th title="' + eh(c) + '">' + eh(c) + '</th>'; }).join('') + '</tr>';
-            head += '<tr class="xfr"><th class="xc"></th>' +
-                COLS.map(function (c) {
-                    return '<th><input type="text" class="xf" placeholder="filter…" value="' + eh(XF[c] || '') +
-                        '" oninput="xFilter(\'' + eh(c).replace(/'/g, "\\'") + '\',this.value)"></th>';
-                }).join('') + '</tr>';
-            $('xth').innerHTML = head;
-
-            var vis = xVisible();
-            var body = vis.map(function (i) {
-                var r = DATA[i];
-                return '<tr class="' + (SELROWS[i] ? 'xon' : '') + '" onclick="xRow(event,' + i + ')">' +
-                    '<td class="xc"><input type="checkbox" ' + (SELROWS[i] ? 'checked' : '') + ' onclick="event.stopPropagation();xRow(event,' + i + ')"></td>' +
-                    COLS.map(function (c) { var v = r[c]; return '<td title="' + eh(v == null ? '' : v) + '">' + eh(v == null ? '' : v) + '</td>'; }).join('') +
-                    '</tr>';
-            }).join('');
-            $('xtb').innerHTML = body || '<tr><td colspan="' + (COLS.length + 1) + '" style="padding:14px;text-align:center;color:var(--muted)">No rows match the filters</td></tr>';
-
-            var nSel = selCount();
-            $('xinfo').textContent = vis.length + ' shown · ' + DATA.length + ' total · ' + (nSel ? nSel + ' selected → labels' : 'none selected (all rows print)');
-            $('tnd').textContent = nSel ? (nSel + '/' + DATA.length) : DATA.length;
+            xHead();
+            XVIS = xVisible();
+            xRender(true); xInfo();
         }
 
-        function xRow(e, i) {
-            SELROWS[i] = !SELROWS[i];
-            if (!SELROWS[i]) delete SELROWS[i];
-            buildXT(); rp();
+        /* filters/search changed: recompute the visible index list only (header untouched) */
+        function xRefresh() {
+            XVIS = xVisible(); XLAST = null;
+            $('xtw').scrollTop = 0;
+            xRender(true); xInfo();
         }
 
+        /* click = toggle, shift+click = select the whole range of visible rows. Updates only the touched DOM rows. */
+        function xRow(e, i, p) {
+            var lo = p, hi = p;
+            if (e && e.shiftKey && XLAST != null) { lo = Math.min(XLAST, p); hi = Math.max(XLAST, p); }
+            if (lo === hi) {
+                if (SELROWS[i]) delete SELROWS[i]; else SELROWS[i] = true;
+            } else {
+                var on = !SELROWS[i];
+                for (var q = lo; q <= hi; q++) { var ri = XVIS[q]; if (on) SELROWS[ri] = true; else delete SELROWS[ri]; }
+            }
+            XLAST = p; SELV++;
+            document.querySelectorAll('#xtb tr[data-i]').forEach(function (tr) {
+                var on2 = !!SELROWS[tr.getAttribute('data-i')];
+                tr.classList.toggle('xon', on2);
+                var cb = tr.firstChild.firstChild; if (cb) cb.checked = on2;
+            });
+            xInfo(); rp();
+        }
+
+        var xfT = null;
         function xFilter(col, val) {
             XF[col] = (val || '').toLowerCase();
             if (!XF[col]) delete XF[col];
-            buildXT();
+            clearTimeout(xfT); xfT = setTimeout(xRefresh, 150);
         }
 
         var xqT = null;
-        function xQ(v) { clearTimeout(xqT); xqT = setTimeout(function () { XQ = (v || '').toLowerCase(); buildXT(); }, 150); }
+        function xQ(v) { clearTimeout(xqT); xqT = setTimeout(function () { XQ = (v || '').toLowerCase(); xRefresh(); }, 150); }
 
         /* select / deselect every currently VISIBLE (filtered) row */
         function xAll(on) {
-            var vis = xVisible();
-            vis.forEach(function (i) { if (on) SELROWS[i] = true; else delete SELROWS[i]; });
-            buildXT(); rp();
-            toast(on ? ('✓ Selected ' + vis.length + ' filtered row(s) for labels') : 'Cleared selection of filtered rows');
+            XVIS.forEach(function (i) { if (on) SELROWS[i] = true; else delete SELROWS[i]; });
+            SELV++;
+            xRender(true); xInfo(); rp();
+            toast(on ? ('✓ Selected ' + fmtNum(XVIS.length) + ' filtered row(s) for labels') : 'Cleared selection of filtered rows');
         }
 
         function xLight() { XLIGHT = !XLIGHT; buildXT(); save(); }
@@ -3440,10 +3737,28 @@
         /* ============================================================
            SETTINGS PERSISTENCE (auto-save / auto-restore, cached locally)
            ============================================================ */
-        var INPUT_IDS = ['rBW', 'rBH', 'LW', 'LH', 'LPH', 'LPV', 'LSF', 'LDF', 'LLS', 'LBG', 'LFF', 'BCC', 'LBP', 'LTA', 'POR', 'PSZ', 'PPR', 'PRP', 'PGH', 'PGV', 'PMT', 'PMB', 'PML', 'PMR', 'LSM', 'LGS', 'LGSH', 'LGCOL', 'LGCM', 'LBCC', 'fbStyle', 'fbColor',
+        var INPUT_IDS = ['rBW', 'rBH', 'LW', 'LH', 'LPH', 'LPV', 'LSF', 'LDF', 'LLS', 'LBG', 'LFF', 'BCC', 'LBP', 'LTA', 'POR', 'PSZ', 'PPR', 'PRP', 'PGH', 'PGV', 'PMT', 'PMB', 'PML', 'PMR', 'LSM', 'LGS', 'LGSH', 'LGCOL', 'LGCM', 'LBCC', 'fbStyle', 'fbColor', 'PCH', 'PFMT',
             'LMODE', 'BCTS', 'TLC', 'TRP', 'TRH', 'TML', 'TBS', 'TBW', 'TBCOL', 'TBR', 'TLF', 'TLA', 'TLCOL', 'TLBG', 'TLFF', 'TVA', 'TBG', 'TCH', 'TCP'];
         var CHECK_IDS = ['tgST', 'tgLB', 'tgWB', 'tgAF', 'tgLG', 'tgLGC',
             'tgSKL', 'tgTOB', 'tgTGL', 'tgTLB', 'tgTLBG', 'tgTWB'];
+        /* Per-SKU layouts are often identical (APPLY TO ALL on thousands of codes) — store each distinct one once. */
+        function packLayout(L) {
+            var keys = Object.keys(L);
+            if (keys.length < 20) return L;
+            var tpl = [], idx = {}, m = {};
+            keys.forEach(function (k) {
+                var j = JSON.stringify(L[k]);
+                if (idx[j] == null) { idx[j] = tpl.length; tpl.push(L[k]); }
+                m[k] = idx[j];
+            });
+            return { __p: 1, t: tpl, m: m };
+        }
+        function unpackLayout(P) {
+            if (!P || !P.__p) return P;
+            var out = {}, ser = P.t.map(function (o) { return JSON.stringify(o); });
+            Object.keys(P.m).forEach(function (k) { out[k] = JSON.parse(ser[P.m[k]]); });
+            return out;
+        }
         var svT = null;
         function save() { clearTimeout(svT); svT = setTimeout(_save, 350); }
         function _save() {
@@ -3451,7 +3766,7 @@
                 v: 2, btype: BTYPE, cc: CC,
                 fields: FIELDS.map(function (f) { return { key: f.key, lbl: f.lbl, col: f.col, fix: !!f.fix, st: f.st || {}, hst: f.hst || {} }; }),
                 inputs: {}, checks: {},
-                assign: ASSIGN, xlight: XLIGHT, layout: LAYOUT, logo: LOGOSRC,
+                assign: ASSIGN, xlight: XLIGHT, layout: packLayout(LAYOUT), logo: LOGOSRC,
                 themes: THEMES.map(function (t) { return { id: t.id, name: t.name, src: t.src, size: t.size, op: t.op, pos: t.pos, rot: t.rot || 0 }; })
             };
             INPUT_IDS.forEach(function (id) { payload.inputs[id] = $(id).value; });
@@ -3487,7 +3802,7 @@
                 if (p.cc) CC = p.cc;
                 if (p.assign) ASSIGN = { def: p.assign.def || '', perSku: p.assign.perSku || {} };
                 if (p.xlight != null) XLIGHT = !!p.xlight;
-                if (p.layout) LAYOUT = p.layout;
+                if (p.layout) LAYOUT = unpackLayout(p.layout);
                 else if (p.posall) LAYOUT = {}; /* old format dropped */
                 if (p.logo) {
                     LOGOSRC = p.logo;
@@ -3564,7 +3879,13 @@
             window._cfgLogoColOn = $('tgLGC') && $('tgLGC').checked;
         })();
 
+        (function () {
+            var raf = 0;
+            $('xtw').addEventListener('scroll', function () { if (raf) return; raf = requestAnimationFrame(function () { raf = 0; xRender(false); }); });
+        })();
+
         window.addEventListener('resize', function () {
+            if ($('pv-data').classList.contains('on')) xRender(true);
             if ($('pv-page').classList.contains('on')) buildPP();
         });
     </script>
