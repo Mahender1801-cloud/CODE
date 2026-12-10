@@ -583,7 +583,9 @@
 
         #xinfo { font-size: 8px; color: var(--muted); margin-left: auto; font-family: 'Space Mono', monospace; letter-spacing: .5px }
 
-        #xtw { flex: 1; overflow: auto; display: none; background: var(--bg) }
+        #xtw { flex: 1; overflow: auto; display: none; background: var(--bg); contain: layout paint; overscroll-behavior: contain; will-change: scroll-position }
+        .xt tbody tr { contain: layout style; content-visibility: auto; contain-intrinsic-size: auto 22px }
+        #pv-page .psh-wrap, #pv-label .lc { contain: layout paint }
 
         .xt { border-collapse: separate; border-spacing: 0; font-size: 9.5px; min-width: 100% }
 
