@@ -4,11 +4,14 @@
    Loaded after the main app script, so it shares its globals (rows, getSKU, BTS, toast, progShow…).
    ============================================================ */
 var S3IDS = ['s3src', 's3type', 's3txt', 's3ecc', 's3tt', 's3ttx', 's3tth', 's3shape', 's3w', 's3t', 's3r', 's3bw', 's3bh', 's3rel', 's3mg', 's3barh', 's3noz',
-    's3kh', 's3mc', 's3md', 's3mdp', 's3nd', 's3ndp', 's3fmt', 's3sep'];
-var S3CHK = ['s3bd', 's3inv', 's3kc', 's3nf'];
+    's3kh', 's3mc', 's3md', 's3mdp', 's3nd', 's3ndp', 's3fmt', 's3sep', 's3cb', 's3cd', 's3cc', 's3ct', 's3bsrc', 's3list', 's3pfx', 's3start', 's3cnt', 's3pad'];
+var S3CHK = ['s3bd', 's3inv', 's3kc', 's3nf', 's3vb', 's3vd', 's3vc', 's3vt'];
+var S3DEF = null, S3KEY = { base: ['s3cb', 's3vb'], border: ['s3cd', 's3vd'], code: ['s3cc', 's3vc'], title: ['s3ct', 's3vt'] };
+function s3Vis(k) { var e = $(S3KEY[k][1]); return !e || e.checked; }
+function s3Hex(k) { return $(S3KEY[k][0]).value; }
+function s3Rgb(k) { var v = parseInt(s3Hex(k).slice(1), 16); return [v >> 16 & 255, v >> 8 & 255, v & 255]; }
 var S3 = { res: null, rz: 0.55, tilt: 0.95, zoom: 1, view: '3d', P: null, ready: false };
 var s3T = null;
-var S3COL = { base: [214, 214, 206], border: [200, 255, 0], code: [28, 28, 28], title: [200, 255, 0] };
 
 function s3n(id, d) { var v = parseFloat($(id).value); return isNaN(v) ? d : v; }
 
@@ -16,10 +19,13 @@ function s3Init() {
     if (S3.ready) return; S3.ready = true;
     $('s3type').innerHTML = '<option value="QR">QR Code</option>' + BTS.filter(function (b) { return b.id !== 'QR'; })
         .map(function (b) { return '<option value="' + b.id + '">' + eh(b.lb) + '</option>'; }).join('');
+    S3DEF = {}; S3IDS.forEach(function (id) { S3DEF[id] = $(id).value; }); S3CHK.forEach(function (id) { S3DEF[id] = $(id).checked; });
     try {
         var p = JSON.parse(localStorage.getItem('cgv2_3d') || 'null');
+        if (/^#3d=/.test(location.hash)) p = JSON.parse(decodeURIComponent(location.hash.slice(4)));
         if (p) { S3IDS.forEach(function (id) { if (p[id] != null) $(id).value = p[id]; }); S3CHK.forEach(function (id) { if (p[id] != null) $(id).checked = p[id]; }); }
     } catch (e) { }
+    s3BatchUI();
     var cv = $('s3cv'), drag = null;
     cv.addEventListener('pointerdown', function (e) { drag = { x: e.clientX, y: e.clientY, rz: S3.rz, t: S3.tilt }; cv.setPointerCapture(e.pointerId); });
     cv.addEventListener('pointermove', function (e) {
@@ -144,13 +150,16 @@ function s3Rebuild() {
             var x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, l = Math.hypot(x, y, z) || 1;
             nm[i * 3] = x / l; nm[i * 3 + 1] = y / l; nm[i * 3 + 2] = z / l;
         }
-        P.push({ k: k, a: a, nm: nm, n: n, col: S3COL[k] });
+        P.push({ k: k, a: a, nm: nm, n: n, col: s3Rgb(k) });
     });
     S3.P = P; S3.dirty = true;
     var chk = ['base', 'border', 'code', 'title'].map(function (k) { return res.parts[k].length ? STL3D.check(res.parts[k]) : null; }).filter(Boolean);
     var closed = chk.every(function (c) { return c.watertight && c.volume > 0; }), I = res.info;
+    var vol = 0; chk.forEach(function (c) { vol += c.volume; });
+    var grams = vol / 1000 * 1.24, metres = vol / (Math.PI * 0.875 * 0.875) / 1000, mins = Math.round(vol / 5 / 60 + 2);
+    var est = '≈ ' + grams.toFixed(1) + ' g PLA · ' + metres.toFixed(1) + ' m filament · ~' + (mins >= 60 ? Math.floor(mins / 60) + ' h ' + (mins % 60) + ' min' : mins + ' min') + ' (rough)';
     info.innerHTML = I.width.toFixed(1) + ' × ' + I.depth.toFixed(1) + ' × ' + I.height.toFixed(1) + ' mm · module ' + I.module.toFixed(2) + ' mm · ' + fmtNum(I.tris) + ' triangles · ' +
-        (closed ? '<span class="okc">✔ closed solids (print-ready)</span>' : '<span class="err">✕ mesh has open edges</span>') +
+        (closed ? '<span class="okc">✔ closed solids (print-ready)</span>' : '<span class="err">✕ mesh has open edges</span>') + '<br>' + est +
         I.warnings.map(function (w) { return '<br><span class="wrn">⚠ ' + eh(w) + '</span>'; }).join('');
     s3Draw();
 }
@@ -185,7 +194,7 @@ function s3GLUpload() {
         var pb = gl.createBuffer(), nb = gl.createBuffer();
         gl.bindBuffer(gl.ARRAY_BUFFER, pb); gl.bufferData(gl.ARRAY_BUFFER, p.a, gl.STATIC_DRAW);
         gl.bindBuffer(gl.ARRAY_BUFFER, nb); gl.bufferData(gl.ARRAY_BUFFER, nrm, gl.STATIC_DRAW);
-        g.bufs.push({ pb: pb, nb: nb, n: nv, col: p.col });
+        g.bufs.push({ pb: pb, nb: nb, n: nv, col: p.col, k: p.k });
     });
     S3.dirty = false;
 }
@@ -211,6 +220,7 @@ function s3Draw() {
     gl.uniform3f(g.loc.S, sc * 2 / W, sc * 2 / H, 1 / diag);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
     g.bufs.forEach(function (b) {
+        if (!s3Vis(b.k)) return;
         gl.uniform3f(g.loc.col, b.col[0] / 255, b.col[1] / 255, b.col[2] / 255);
         gl.bindBuffer(gl.ARRAY_BUFFER, b.pb); gl.enableVertexAttribArray(g.loc.p); gl.vertexAttribPointer(g.loc.p, 3, gl.FLOAT, false, 0, 0);
         gl.bindBuffer(gl.ARRAY_BUFFER, b.nb); gl.enableVertexAttribArray(g.loc.n); gl.vertexAttribPointer(g.loc.n, 3, gl.FLOAT, false, 0, 0);
@@ -227,6 +237,7 @@ function s3Draw2D(cv, W, H, dpr) {
     var diag = Math.hypot(I.width, I.depth, I.height), sc = Math.min(W, H) * 0.78 / diag * S3.zoom * 1.25;
     var cr = Math.cos(S3.rz), sr = Math.sin(S3.rz), ct = Math.cos(S3.tilt), st = Math.sin(S3.tilt), tris = [], k, i;
     S3.P.forEach(function (p) {
+        if (!s3Vis(p.k)) return;
         var a = p.a, nm = p.nm;
         for (i = 0; i < p.n; i++) {
             var nx = nm[i * 3], ny = nm[i * 3 + 1], nz = nm[i * 3 + 2], rx = nx * cr - ny * sr, ry = nx * sr + ny * cr, vz = ry * st + nz * ct, vy = ry * ct - nz * st;
@@ -249,7 +260,9 @@ function s3Draw2D(cv, W, H, dpr) {
 }
 
 /* ---- export ---- */
+function s3Cat(chunks) { var n = 0, i; for (i = 0; i < chunks.length; i++) n += chunks[i].length; var o = new Uint8Array(n), p = 0; for (i = 0; i < chunks.length; i++) { o.set(chunks[i], p); p += chunks[i].length; } return o; }
 function s3Bytes(res, name) {
+    if ($('s3fmt').value === '3mf') return { zip: false, files: [{ name: name + '.3mf', data: s3Cat(STL3D.to3MF(res.parts, { base: s3Hex('base'), border: s3Hex('border'), code: s3Hex('code'), title: s3Hex('title') }, name)) }] };
     var asc = $('s3fmt').value === 'asc', enc = function (f, nm) { return asc ? STL3D.toAscii(f, nm) : STL3D.toBinary(f, nm); };
     if ($('s3sep').value === '1') {
         var files = [];
@@ -268,17 +281,30 @@ function s3Export() {
     if (!S3.res) { toast('Nothing to export yet'); return; }
     var name = s3Safe(s3Text()), b = s3Bytes(S3.res, name);
     if (b.zip) s3Save(new Blob(STL3D.zip(b.files), { type: 'application/zip' }), name + '_parts.zip');
-    else s3Save(new Blob([b.files[0].data], { type: 'model/stl' }), name + '.stl');
-    toast('⬇ Exported ' + name + (b.zip ? ' (parts ZIP)' : '.stl'));
+    else s3Save(new Blob([b.files[0].data], { type: 'application/octet-stream' }), b.files[0].name);
+    toast('⬇ Exported ' + (b.zip ? name + ' (parts ZIP)' : b.files[0].name));
 }
 
+function s3BatchItems() {
+    var m = $('s3bsrc').value, out = [], i;
+    if (m === 'list') { $('s3list').value.split(/\r?\n/).forEach(function (l) { l = l.trim(); if (l) out.push(l); }); }
+    else if (m === 'series') {
+        var pf = $('s3pfx').value, st = Math.floor(s3n('s3start', 1)), ct = Math.min(100000, Math.max(0, Math.floor(s3n('s3cnt', 0)))), pd = Math.max(0, Math.floor(s3n('s3pad', 0)));
+        for (i = 0; i < ct; i++) { var num = String(st + i); while (num.length < pd) num = '0' + num; out.push(pf + num); }
+    } else { rows().forEach(function (r) { out.push(getSKU(r)); }); }
+    return out;
+}
+function s3BatchUI() {
+    var m = $('s3bsrc').value; $('s3bl').style.display = m === 'list' ? '' : 'none'; $('s3bs').style.display = m === 'series' ? '' : 'none';
+    if (arguments.length) s3Upd();
+}
 async function s3Batch() {
-    var RW = rows();
-    if (!RW.length) { toast('Load data first (Data source) — or use ⬇ EXPORT STL for a typed text/URL'); return; }
+    var items = s3BatchItems();
+    if (!items.length) { toast($('s3bsrc').value === 'rows' ? 'Load data first — or choose Pasted list / Serial series' : 'Nothing to export — add codes first'); return; }
     var set = s3Settings(), type = $('s3type').value, ecc = $('s3ecc').value, tm = $('s3tt').value, ct = $('s3ttx').value, th = s3n('s3tth', 5);
-    if (RW.length > 2000 && !confirm('Create ' + fmtNum(RW.length) + ' STL files (about ' + Math.ceil(RW.length / 500) + ' ZIP downloads)?\nTip: select rows in DATA VIEW to export only some.')) return;
+    if (items.length > 2000 && !confirm('Create ' + fmtNum(items.length) + ' models (about ' + Math.ceil(items.length / 500) + ' ZIP downloads)?')) return;
     progShow('BUILDING 3D MODELS…', '', 0);
-    var files = [], zipNo = 0, done = 0, bad = 0, seen = {}, total = RW.length, nZip = Math.ceil(total / 500), t0 = performance.now();
+    var files = [], zipNo = 0, done = 0, bad = 0, seen = {}, total = items.length, nZip = Math.ceil(total / 500), t0 = performance.now();
     var flush = async function () {
         if (!files.length) return; zipNo++;
         progSet(null, 'Saving ZIP ' + zipNo + '/' + nZip + '…');
@@ -287,7 +313,7 @@ async function s3Batch() {
     };
     try {
         for (var i = 0; i < total && !PCANCEL; i++) {
-            var text = getSKU(RW[i]);
+            var text = items[i];
             try {
                 var res = s3Model(text, set, type, ecc, tm, ct, th), nm = s3Safe(text);
                 if (seen[nm]) { seen[nm]++; nm += '_' + seen[nm]; } else seen[nm] = 1;
@@ -308,4 +334,33 @@ async function s3Batch() {
     progHide();
     toast(PCANCEL ? 'Batch cancelled' + (zipNo ? ' — ' + zipNo + ' ZIP(s) already saved' : '')
         : '✓ ' + fmtNum(done - bad) + ' STL models in ' + zipNo + ' ZIP file(s)' + (bad ? ' · ' + bad + ' skipped (invalid for this code type)' : ''));
+}
+
+/* ---- tools: fit width, reset, share link, turntable, batch UI ---- */
+function s3Fit() {
+    if (!S3.res) { toast('Build a model first'); return; }
+    var I = S3.res.info, noz = s3n('s3noz', 0.4), bw = $('s3bd').checked ? s3n('s3bw', 2) : 0, mg = s3n('s3mg', 3);
+    var w = Math.ceil(I.nx * noz * 2 + 2 * (bw + mg));
+    $('s3w').value = w; s3Upd(true); toast('Width set to ' + w + ' mm (smallest dot = 2× nozzle)');
+}
+function s3Reset() {
+    if (!S3DEF) return;
+    Object.keys(S3DEF).forEach(function (id) { var e = $(id); if (typeof S3DEF[id] === 'boolean') e.checked = S3DEF[id]; else e.value = S3DEF[id]; });
+    s3BatchUI(); s3Src(true); s3Upd(true); toast('3D settings reset');
+}
+function s3Link() {
+    var p = {}; S3IDS.forEach(function (id) { p[id] = $(id).value; }); S3CHK.forEach(function (id) { p[id] = $(id).checked; });
+    var url = location.origin + location.pathname + '#3d=' + encodeURIComponent(JSON.stringify(p));
+    try { history.replaceState(null, '', url); } catch (e) { }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(function () { toast('🔗 Link copied — opens with these exact settings'); }, function () { prompt('Copy this link:', url); });
+    else prompt('Copy this link:', url);
+}
+var s3Spinning = false;
+function s3Spin() {
+    if (s3Spinning || !$('s3auto').checked) return;
+    s3Spinning = true; S3.view = '3d';
+    (function step() {
+        if (!$('s3auto').checked || !$('pv-3d').classList.contains('on')) { s3Spinning = false; return; }
+        S3.rz += 0.012; s3Draw(); requestAnimationFrame(step);
+    })();
 }

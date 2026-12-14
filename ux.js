@@ -100,6 +100,7 @@
     /* ---------- init ---------- */
     function init() {
         buildQuickStart(); buildDrop(); buildPresets();
+        if (/^#3d=/.test(location.hash)) { switchTab('3d'); if (isMobile()) uxMobile('prev'); }
         var n = document.createElement('div'); n.id = 'mnav';
         n.innerHTML = '<button id="mnS" class="on" onclick="uxMobile(\'setup\')">⚙ SETUP</button><button id="mnP" onclick="uxMobile(\'prev\')">👁 PREVIEW</button>';
         document.body.appendChild(n);

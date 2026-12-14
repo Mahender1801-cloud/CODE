@@ -122,6 +122,8 @@
         if (m < nozzle) warnings.push('Module size ' + m.toFixed(2) + ' mm is smaller than the ' + nozzle + ' mm nozzle — widen the model or shorten the text (min width ≈ ' + Math.ceil(nx * nozzle * 1.5 + 2 * (bw + mg)) + ' mm).');
         else if (m < nozzle * 1.5) warnings.push('Module size ' + m.toFixed(2) + ' mm is tight for a ' + nozzle + ' mm nozzle — scanning may be unreliable (recommended ≥ ' + (nozzle * 1.5).toFixed(2) + ' mm).');
         if (o.kind === 'bar' && m < nozzle) warnings.push('Bars are thinner than the nozzle.');
+        var dIn = bw + mg, rr0 = o.shape === 'rect' ? 0 : Math.min(+o.radius, W / 2, Ht / 2);
+        if (rr0 > 0 && (rr0 - dIn) * Math.SQRT2 > rr0 + 0.01) warnings.push('Corner radius is large — the code\'s corners stick out past the rounded edge. Reduce the radius or increase border + margin.');
 
         /* ---- base slab ---- */
         var base = [], outer = ccw(roundedRect(0, 0, W, Ht, o.shape === 'rect' ? 0 : +o.radius));
@@ -283,5 +285,31 @@
         return out.concat(cd, [new Uint8Array(e.buffer)]);
     }
 
-    return { build: build, check: check, toBinary: toBinary, toAscii: toAscii, merge: merge, zip: zip, crc32: crc32, mergeRects: mergeRects };
+    /* ---- 3MF (multi-object, one colour per part) ---- */
+    function to3MF(parts, colors, name) {
+        var enc = new TextEncoder(), esc = function (t) { return String(t).replace(/[<>&"']/g, function (c) { return { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[c]; }); };
+        var keys = Object.keys(parts).filter(function (k) { return parts[k].length; });
+        var mats = keys.map(function (k) { return '<base name="' + k + '" displaycolor="' + ((colors && colors[k]) || '#CCCCCC').toUpperCase() + '"/>'; }).join('');
+        var objs = keys.map(function (k, idx) {
+            var f = parts[k], map = new Map(), vs = [], ts = [], i, j, ids = [0, 0, 0];
+            for (i = 0; i < f.length; i += 9) {
+                for (j = 0; j < 3; j++) {
+                    var x = f[i + j * 3], y = f[i + j * 3 + 1], z = f[i + j * 3 + 2], key = Math.round(x * 10000) + ',' + Math.round(y * 10000) + ',' + Math.round(z * 10000), id = map.get(key);
+                    if (id === undefined) { id = vs.length; map.set(key, id); vs.push('<vertex x="' + x.toFixed(4) + '" y="' + y.toFixed(4) + '" z="' + z.toFixed(4) + '"/>'); }
+                    ids[j] = id;
+                }
+                if (ids[0] !== ids[1] && ids[1] !== ids[2] && ids[0] !== ids[2]) ts.push('<triangle v1="' + ids[0] + '" v2="' + ids[1] + '" v3="' + ids[2] + '"/>');
+            }
+            return '<object id="' + (idx + 2) + '" name="' + esc(name + '_' + k) + '" type="model" pid="1" pindex="' + idx + '"><mesh><vertices>' + vs.join('') + '</vertices><triangles>' + ts.join('') + '</triangles></mesh></object>';
+        }).join('');
+        var items = keys.map(function (k, idx) { return '<item objectid="' + (idx + 2) + '"/>'; }).join('');
+        var model = '<?xml version="1.0" encoding="UTF-8"?><model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><metadata name="Title">' + esc(name) + '</metadata><metadata name="Application">CODE STUDIO</metadata><resources><basematerials id="1">' + mats + '</basematerials>' + objs + '</resources><build>' + items + '</build></model>';
+        return zip([
+            { name: '[Content_Types].xml', data: enc.encode('<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>') },
+            { name: '_rels/.rels', data: enc.encode('<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>') },
+            { name: '3D/3dmodel.model', data: enc.encode(model) }
+        ]);
+    }
+
+    return { to3MF: to3MF, build: build, check: check, toBinary: toBinary, toAscii: toAscii, merge: merge, zip: zip, crc32: crc32, mergeRects: mergeRects };
 });

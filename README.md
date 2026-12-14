@@ -32,3 +32,12 @@ Geometry lives in `stl3d.js` (pure, dependency-light, unit-tested: closed meshes
 - **3D presets**: Keychain, Plaque + title, Magnet badge, NFC tag; **📷 PNG** snapshot of the preview.
 - **Phone layout**: Setup / Preview switch bar, preview shown first in 3D, no iOS zoom-on-focus.
 - **Shortcuts**: `Alt+1…4` switch tabs, `Ctrl+Enter` exports the STL in the 3D tab.
+
+## 3D tab — more features
+- **3MF export** with a colour per part (base / border / code / title) for multi-colour printers, besides binary & ASCII STL.
+- **Colour pickers + show/hide** per part in the preview, plus an **auto-rotate** turntable.
+- **Print estimate**: weight, filament length and a rough time (PLA).
+- **⇔ Fit width for reliable scan**: sizes the model so the smallest dot is 2× your nozzle.
+- **🔗 Share link**: copies a URL that reopens the tab with your exact settings; **↺ Reset all**.
+- **Batch from a pasted list or a serial series** (prefix, start, count, zero-pad) — no spreadsheet needed.
+- Warning when a large corner radius would cut off the code's corners.
