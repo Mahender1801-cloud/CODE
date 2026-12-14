@@ -146,7 +146,7 @@ function s3Rebuild() {
         }
         P.push({ k: k, a: a, nm: nm, n: n, col: S3COL[k] });
     });
-    S3.P = P;
+    S3.P = P; S3.dirty = true;
     var chk = ['base', 'border', 'code', 'title'].map(function (k) { return res.parts[k].length ? STL3D.check(res.parts[k]) : null; }).filter(Boolean);
     var closed = chk.every(function (c) { return c.watertight && c.volume > 0; }), I = res.info;
     info.innerHTML = I.width.toFixed(1) + ' × ' + I.depth.toFixed(1) + ' × ' + I.height.toFixed(1) + ' mm · module ' + I.module.toFixed(2) + ' mm · ' + fmtNum(I.tris) + ' triangles · ' +
@@ -155,32 +155,88 @@ function s3Rebuild() {
     s3Draw();
 }
 
-/* ---- software renderer: orthographic, flat-shaded, painter's algorithm ---- */
+/* ---- renderer: WebGL with a real depth buffer (correct occlusion), canvas-2D fallback ---- */
+var S3GL = null;
+function s3GLInit(cv) {
+    if (S3GL !== null) return S3GL;
+    S3GL = false;
+    try {
+        var gl = cv.getContext('webgl', { antialias: true, alpha: true, preserveDrawingBuffer: true });
+        if (!gl) return S3GL;
+        var vs = 'attribute vec3 p;attribute vec3 n;uniform mat3 R;uniform vec3 C;uniform vec3 S;varying vec3 vn;' +
+            'void main(){vec3 v=R*(p-C);vn=R*n;gl_Position=vec4(v.x*S.x,v.y*S.y,-v.z*S.z,1.0);}';
+        var fs = 'precision mediump float;varying vec3 vn;uniform vec3 col;' +
+            'void main(){vec3 n=normalize(vn);float d=max(dot(n,normalize(vec3(0.35,0.45,0.82))),0.0);' +
+            'float f=0.30+0.62*d+0.12*max(dot(n,normalize(vec3(-0.6,-0.2,0.4))),0.0);gl_FragColor=vec4(col*f,1.0);}';
+        var mk = function (t, s) { var h = gl.createShader(t); gl.shaderSource(h, s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(h)); return h; };
+        var pr = gl.createProgram(); gl.attachShader(pr, mk(gl.VERTEX_SHADER, vs)); gl.attachShader(pr, mk(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(pr);
+        if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error('link');
+        gl.useProgram(pr);
+        S3GL = { gl: gl, pr: pr, bufs: [], loc: { p: gl.getAttribLocation(pr, 'p'), n: gl.getAttribLocation(pr, 'n'), R: gl.getUniformLocation(pr, 'R'), C: gl.getUniformLocation(pr, 'C'), S: gl.getUniformLocation(pr, 'S'), col: gl.getUniformLocation(pr, 'col') } };
+    } catch (e) { S3GL = false; }
+    return S3GL;
+}
+function s3GLUpload() {
+    var g = S3GL, gl = g.gl, i;
+    g.bufs.forEach(function (b) { gl.deleteBuffer(b.pb); gl.deleteBuffer(b.nb); }); g.bufs = [];
+    (S3.P || []).forEach(function (p) {
+        var nv = p.n * 3, nrm = new Float32Array(nv * 3);
+        for (i = 0; i < p.n; i++) for (var k = 0; k < 3; k++) { nrm[i * 9 + k * 3] = p.nm[i * 3]; nrm[i * 9 + k * 3 + 1] = p.nm[i * 3 + 1]; nrm[i * 9 + k * 3 + 2] = p.nm[i * 3 + 2]; }
+        var pb = gl.createBuffer(), nb = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, pb); gl.bufferData(gl.ARRAY_BUFFER, p.a, gl.STATIC_DRAW);
+        gl.bindBuffer(gl.ARRAY_BUFFER, nb); gl.bufferData(gl.ARRAY_BUFFER, nrm, gl.STATIC_DRAW);
+        g.bufs.push({ pb: pb, nb: nb, n: nv, col: p.col });
+    });
+    S3.dirty = false;
+}
+
 function s3Draw() {
     var cv = $('s3cv'); if (!cv) return;
     var dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
     if (!W || !H) return;
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
-    var ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
-    if (!S3.res || !S3.P) { ctx.fillStyle = '#555'; ctx.font = '11px "Space Mono", monospace'; ctx.textAlign = 'center'; ctx.fillText('3D preview appears here', W / 2, H / 2); return; }
+    var g = s3GLInit(cv);
+    if (!g) return s3Draw2D(cv, W, H, dpr);
+    var gl = g.gl;
+    gl.viewport(0, 0, cv.width, cv.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    if (!S3.res || !S3.P) return;
+    if (S3.dirty) s3GLUpload();
+    var I = S3.res.info, diag = Math.hypot(I.width, I.depth, I.height), sc = Math.min(W, H) * 0.78 / diag * S3.zoom * 1.25;
+    var cr = Math.cos(S3.rz), sr = Math.sin(S3.rz), ct = Math.cos(S3.tilt), st = Math.sin(S3.tilt);
+    /* rows: screen-x, screen-y, depth (toward viewer) — uploaded column-major */
+    var r = [[cr, -sr, 0], [sr * ct, cr * ct, -st], [sr * st, cr * st, ct]];
+    gl.useProgram(g.pr);
+    gl.uniformMatrix3fv(g.loc.R, false, new Float32Array([r[0][0], r[1][0], r[2][0], r[0][1], r[1][1], r[2][1], r[0][2], r[1][2], r[2][2]]));
+    gl.uniform3f(g.loc.C, I.width / 2, I.depth / 2, I.height / 2);
+    gl.uniform3f(g.loc.S, sc * 2 / W, sc * 2 / H, 1 / diag);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
+    g.bufs.forEach(function (b) {
+        gl.uniform3f(g.loc.col, b.col[0] / 255, b.col[1] / 255, b.col[2] / 255);
+        gl.bindBuffer(gl.ARRAY_BUFFER, b.pb); gl.enableVertexAttribArray(g.loc.p); gl.vertexAttribPointer(g.loc.p, 3, gl.FLOAT, false, 0, 0);
+        gl.bindBuffer(gl.ARRAY_BUFFER, b.nb); gl.enableVertexAttribArray(g.loc.n); gl.vertexAttribPointer(g.loc.n, 3, gl.FLOAT, false, 0, 0);
+        gl.drawArrays(gl.TRIANGLES, 0, b.n);
+    });
+}
+
+/* fallback if WebGL is unavailable: painter's algorithm (approximate at overlaps) */
+function s3Draw2D(cv, W, H, dpr) {
+    var ctx = cv.getContext('2d'); if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    if (!S3.res || !S3.P) return;
     var I = S3.res.info, cx0 = I.width / 2, cy0 = I.depth / 2, cz0 = I.height / 2;
     var diag = Math.hypot(I.width, I.depth, I.height), sc = Math.min(W, H) * 0.78 / diag * S3.zoom * 1.25;
-    var cr = Math.cos(S3.rz), sr = Math.sin(S3.rz), ct = Math.cos(S3.tilt), st = Math.sin(S3.tilt);
-    var L = [0.35, 0.45, 0.82], tris = [], k, i;
+    var cr = Math.cos(S3.rz), sr = Math.sin(S3.rz), ct = Math.cos(S3.tilt), st = Math.sin(S3.tilt), tris = [], k, i;
     S3.P.forEach(function (p) {
         var a = p.a, nm = p.nm;
         for (i = 0; i < p.n; i++) {
-            var nx = nm[i * 3], ny = nm[i * 3 + 1], nz = nm[i * 3 + 2];
-            var rx = nx * cr - ny * sr, ry = nx * sr + ny * cr;
-            var vz = ry * st + nz * ct, vy = ry * ct - nz * st;
-            if (vz <= 0.0005) continue;                                   /* back-face */
+            var nx = nm[i * 3], ny = nm[i * 3 + 1], nz = nm[i * 3 + 2], rx = nx * cr - ny * sr, ry = nx * sr + ny * cr, vz = ry * st + nz * ct, vy = ry * ct - nz * st;
+            if (vz <= 0.0005) continue;
             var o = i * 9, d = 0, sx = [], sy = [];
             for (k = 0; k < 3; k++) {
-                var x = a[o + k * 3] - cx0, y = a[o + k * 3 + 1] - cy0, z = a[o + k * 3 + 2] - cz0;
-                var x1 = x * cr - y * sr, y1 = x * sr + y * cr, y2 = y1 * ct - z * st, z2 = y1 * st + z * ct;
-                sx.push(W / 2 + x1 * sc); sy.push(H / 2 - y2 * sc); d += z2;
+                var x = a[o + k * 3] - cx0, y = a[o + k * 3 + 1] - cy0, z = a[o + k * 3 + 2] - cz0, x1 = x * cr - y * sr, y1 = x * sr + y * cr;
+                sx.push(W / 2 + x1 * sc); sy.push(H / 2 - (y1 * ct - z * st) * sc); d += y1 * st + z * ct;
             }
-            tris.push([d, sx, sy, p.col, 0.32 + 0.68 * Math.max(0, rx * L[0] + vy * L[1] + vz * L[2])]);
+            tris.push([d, sx, sy, p.col, 0.32 + 0.68 * Math.max(0, rx * 0.35 + vy * 0.45 + vz * 0.82)]);
         }
     });
     tris.sort(function (A, B) { return A[0] - B[0]; });
