@@ -1,0 +1,255 @@
+/* ============================================================
+   3D / STL tab — QR + barcodes → 3D-printable models.
+   Geometry lives in stl3d.js; this file is the UI (controls, preview, export, batch).
+   Loaded after the main app script, so it shares its globals (rows, getSKU, BTS, toast, progShow…).
+   ============================================================ */
+var S3IDS = ['s3src', 's3type', 's3txt', 's3ecc', 's3tt', 's3ttx', 's3tth', 's3shape', 's3w', 's3t', 's3r', 's3bw', 's3bh', 's3rel', 's3mg', 's3barh', 's3noz',
+    's3kh', 's3mc', 's3md', 's3mdp', 's3nd', 's3ndp', 's3fmt', 's3sep'];
+var S3CHK = ['s3bd', 's3inv', 's3kc', 's3nf'];
+var S3 = { res: null, rz: 0.55, tilt: 0.95, zoom: 1, view: '3d', P: null, ready: false };
+var s3T = null;
+var S3COL = { base: [214, 214, 206], border: [200, 255, 0], code: [28, 28, 28], title: [200, 255, 0] };
+
+function s3n(id, d) { var v = parseFloat($(id).value); return isNaN(v) ? d : v; }
+
+function s3Init() {
+    if (S3.ready) return; S3.ready = true;
+    $('s3type').innerHTML = '<option value="QR">QR Code</option>' + BTS.filter(function (b) { return b.id !== 'QR'; })
+        .map(function (b) { return '<option value="' + b.id + '">' + eh(b.lb) + '</option>'; }).join('');
+    try {
+        var p = JSON.parse(localStorage.getItem('cgv2_3d') || 'null');
+        if (p) { S3IDS.forEach(function (id) { if (p[id] != null) $(id).value = p[id]; }); S3CHK.forEach(function (id) { if (p[id] != null) $(id).checked = p[id]; }); }
+    } catch (e) { }
+    var cv = $('s3cv'), drag = null;
+    cv.addEventListener('pointerdown', function (e) { drag = { x: e.clientX, y: e.clientY, rz: S3.rz, t: S3.tilt }; cv.setPointerCapture(e.pointerId); });
+    cv.addEventListener('pointermove', function (e) {
+        if (!drag || S3.view === '2d') return;
+        S3.rz = drag.rz + (e.clientX - drag.x) * 0.01;
+        S3.tilt = Math.max(0, Math.min(Math.PI / 2, drag.t - (e.clientY - drag.y) * 0.01));
+        s3Draw();
+    });
+    cv.addEventListener('pointerup', function () { drag = null; });
+    cv.addEventListener('wheel', function (e) { e.preventDefault(); S3.zoom = Math.max(0.3, Math.min(6, S3.zoom * (e.deltaY < 0 ? 1.1 : 0.9))); s3Draw(); }, { passive: false });
+    cv.addEventListener('dblclick', function () { s3View('reset'); });
+    window.addEventListener('resize', function () { if ($('pv-3d').classList.contains('on')) s3Draw(); });
+}
+
+function s3Show() {
+    s3Init(); s3FillRows();
+    if (!DATA.length && $('s3src').value === 'row') $('s3src').value = 'custom';
+    s3Src(true); s3Upd(true);
+}
+function s3Src(quiet) {
+    var row = $('s3src').value === 'row';
+    $('s3rowfg').style.display = row ? '' : 'none'; $('s3txtfg').style.display = row ? 'none' : '';
+    if (quiet !== true) s3Upd();
+}
+function s3FillRows() {
+    var sel = $('s3row'), RW = rows(), keep = sel.value, out = [], n = Math.min(RW.length, 1500);
+    for (var i = 0; i < n; i++) out.push('<option value="' + i + '">' + eh(getSKU(RW[i])) + '</option>');
+    if (RW.length > n) out.push('<option disabled>… ' + fmtNum(RW.length - n) + ' more — select rows in DATA VIEW (batch covers all)</option>');
+    sel.innerHTML = out.join(''); if (keep && +keep < n) sel.value = keep;
+}
+function s3View(v) {
+    if (v === 'reset') { S3.rz = S3.view === '2d' ? 0 : 0.55; S3.tilt = S3.view === '2d' ? 0 : 0.95; S3.zoom = 1; }
+    else { S3.view = v; S3.tilt = v === '2d' ? 0 : 0.95; S3.rz = v === '2d' ? 0 : 0.55; S3.zoom = 1; }
+    $('s3b3').classList.toggle('acc', S3.view === '3d'); $('s3b2').classList.toggle('acc', S3.view === '2d');
+    s3Draw();
+}
+
+/* ---- QR / barcode → bit matrix ---- */
+function s3Matrix(text, type, ecc) {
+    if (type === 'QR') {
+        var tmp = document.createElement('div');
+        var q = new QRCode(tmp, { text: String(text), width: 1, height: 1, correctLevel: QRCode.CorrectLevel[ecc] || QRCode.CorrectLevel.M });
+        var mdl = q._oQRCode, n = mdl.getModuleCount(), out = [];
+        for (var r = 0; r < n; r++) { var rr = new Array(n); for (var c = 0; c < n; c++) rr[c] = mdl.isDark(r, c) ? 1 : 0; out.push(rr); }
+        return { rows: out, kind: 'qr' };
+    }
+    var enc = {}, bad = false;
+    JsBarcode(enc, String(text), { format: type, margin: 0, valid: function (v) { if (!v) bad = true; } });
+    if (bad || !enc.encodings) throw new Error('"' + text + '" is not valid for ' + type);
+    var bits = enc.encodings.map(function (e) { return e.data; }).join('');
+    return { rows: [bits.split('').map(Number)], kind: 'bar' };
+}
+
+/* title text → 1-bit raster (0.15 mm / pixel); stl3d turns it into raised blocks */
+function s3TextBitmap(text, hMM, maxWmm) {
+    var res = 0.15, px = Math.max(8, Math.round(hMM / res / 0.74)), c = document.createElement('canvas'), x = c.getContext('2d');
+    var font = function (p) { return '700 ' + p + 'px Arial, Helvetica, sans-serif'; };
+    x.font = font(px); var wpx = x.measureText(text).width, maxPx = maxWmm / res;
+    if (wpx > maxPx) { px = Math.max(6, Math.floor(px * maxPx / wpx)); x.font = font(px); wpx = x.measureText(text).width; }
+    c.width = Math.ceil(wpx) + 4; c.height = Math.ceil(px * 1.4);
+    x = c.getContext('2d'); x.font = font(px); x.textBaseline = 'alphabetic'; x.fillStyle = '#000'; x.fillText(text, 2, px * 1.05);
+    var d = x.getImageData(0, 0, c.width, c.height).data, w = c.width, h = c.height, x0 = w, x1 = -1, y0 = h, y1 = -1, i, j;
+    for (j = 0; j < h; j++) for (i = 0; i < w; i++) if (d[(j * w + i) * 4 + 3] > 127) { if (i < x0) x0 = i; if (i > x1) x1 = i; if (j < y0) y0 = j; if (j > y1) y1 = j; }
+    if (x1 < 0) return null;
+    var bw = x1 - x0 + 1, bh = y1 - y0 + 1, data = new Uint8Array(bw * bh);
+    for (j = 0; j < bh; j++) for (i = 0; i < bw; i++) data[j * bw + i] = d[((j + y0) * w + i + x0) * 4 + 3] > 127 ? 1 : 0;
+    return { w: bw, h: bh, data: data, res: res };
+}
+
+function s3Settings() {
+    return {
+        width: s3n('s3w', 60), thickness: s3n('s3t', 3), shape: $('s3shape').value, radius: s3n('s3r', 5),
+        border: $('s3bd').checked, borderW: s3n('s3bw', 2), borderH: s3n('s3bh', 1),
+        relief: s3n('s3rel', 1), margin: s3n('s3mg', 3), invert: $('s3inv').checked, barH: s3n('s3barh', 15), nozzle: s3n('s3noz', 0.4),
+        keychain: { on: $('s3kc').checked, hole: s3n('s3kh', 5) },
+        magnets: { count: parseInt($('s3mc').value, 10) || 0, d: s3n('s3md', 6), depth: s3n('s3mdp', 2) },
+        nfc: { on: $('s3nf').checked, d: s3n('s3nd', 25), depth: s3n('s3ndp', 0.8) }
+    };
+}
+
+/* build one model (shared by preview, export and batch) */
+function s3Model(text, set, type, ecc, titleMode, customTitle, titleH) {
+    var mx = s3Matrix(text, type, ecc), o = Object.assign({}, set, { rows: mx.rows, kind: mx.kind, title: null });
+    var tt = titleMode === 'code' ? String(text) : (titleMode === 'custom' ? customTitle : '');
+    if (tt) {
+        var bmp = s3TextBitmap(tt, titleH, Math.max(5, set.width - 2 * ((set.border ? set.borderW : 0) + set.margin)));
+        if (bmp) { bmp.band = titleH + 1.6; o.title = bmp; }
+    }
+    return STL3D.build(o);
+}
+
+function s3Text() {
+    if ($('s3src').value === 'row') {
+        var RW = rows(), i = parseInt($('s3row').value, 10), r = RW[isNaN(i) ? 0 : i] || RW[0];
+        return r ? getSKU(r) : '';
+    }
+    return $('s3txt').value;
+}
+
+function s3Upd(now) {
+    clearTimeout(s3T);
+    s3T = setTimeout(s3Rebuild, now === true ? 0 : 120);
+    try {
+        var p = {}; S3IDS.forEach(function (id) { p[id] = $(id).value; }); S3CHK.forEach(function (id) { p[id] = $(id).checked; });
+        localStorage.setItem('cgv2_3d', JSON.stringify(p));
+    } catch (e) { }
+}
+
+function s3Rebuild() {
+    var info = $('s3i'), text = s3Text();
+    if (!String(text).length) { S3.res = null; S3.P = null; info.innerHTML = '<span class="wrn">Enter some text / URL (or load data and pick a row).</span>'; s3Draw(); return; }
+    var res;
+    try { res = s3Model(text, s3Settings(), $('s3type').value, $('s3ecc').value, $('s3tt').value, $('s3ttx').value, s3n('s3tth', 5)); }
+    catch (e) { S3.res = null; S3.P = null; info.innerHTML = '<span class="err">✕ ' + eh(e.message || e) + '</span>'; s3Draw(); return; }
+    S3.res = res;
+    var P = [];
+    Object.keys(res.parts).forEach(function (k) {
+        var f = res.parts[k]; if (!f.length) return;
+        var a = new Float32Array(f), n = a.length / 9, nm = new Float32Array(n * 3);
+        for (var i = 0; i < n; i++) {
+            var o = i * 9, ux = a[o + 3] - a[o], uy = a[o + 4] - a[o + 1], uz = a[o + 5] - a[o + 2], vx = a[o + 6] - a[o], vy = a[o + 7] - a[o + 1], vz = a[o + 8] - a[o + 2];
+            var x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx, l = Math.hypot(x, y, z) || 1;
+            nm[i * 3] = x / l; nm[i * 3 + 1] = y / l; nm[i * 3 + 2] = z / l;
+        }
+        P.push({ k: k, a: a, nm: nm, n: n, col: S3COL[k] });
+    });
+    S3.P = P;
+    var chk = ['base', 'border', 'code', 'title'].map(function (k) { return res.parts[k].length ? STL3D.check(res.parts[k]) : null; }).filter(Boolean);
+    var closed = chk.every(function (c) { return c.watertight && c.volume > 0; }), I = res.info;
+    info.innerHTML = I.width.toFixed(1) + ' × ' + I.depth.toFixed(1) + ' × ' + I.height.toFixed(1) + ' mm · module ' + I.module.toFixed(2) + ' mm · ' + fmtNum(I.tris) + ' triangles · ' +
+        (closed ? '<span class="okc">✔ closed solids (print-ready)</span>' : '<span class="err">✕ mesh has open edges</span>') +
+        I.warnings.map(function (w) { return '<br><span class="wrn">⚠ ' + eh(w) + '</span>'; }).join('');
+    s3Draw();
+}
+
+/* ---- software renderer: orthographic, flat-shaded, painter's algorithm ---- */
+function s3Draw() {
+    var cv = $('s3cv'); if (!cv) return;
+    var dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+    if (!W || !H) return;
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    var ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+    if (!S3.res || !S3.P) { ctx.fillStyle = '#555'; ctx.font = '11px "Space Mono", monospace'; ctx.textAlign = 'center'; ctx.fillText('3D preview appears here', W / 2, H / 2); return; }
+    var I = S3.res.info, cx0 = I.width / 2, cy0 = I.depth / 2, cz0 = I.height / 2;
+    var diag = Math.hypot(I.width, I.depth, I.height), sc = Math.min(W, H) * 0.78 / diag * S3.zoom * 1.25;
+    var cr = Math.cos(S3.rz), sr = Math.sin(S3.rz), ct = Math.cos(S3.tilt), st = Math.sin(S3.tilt);
+    var L = [0.35, 0.45, 0.82], tris = [], k, i;
+    S3.P.forEach(function (p) {
+        var a = p.a, nm = p.nm;
+        for (i = 0; i < p.n; i++) {
+            var nx = nm[i * 3], ny = nm[i * 3 + 1], nz = nm[i * 3 + 2];
+            var rx = nx * cr - ny * sr, ry = nx * sr + ny * cr;
+            var vz = ry * st + nz * ct, vy = ry * ct - nz * st;
+            if (vz <= 0.0005) continue;                                   /* back-face */
+            var o = i * 9, d = 0, sx = [], sy = [];
+            for (k = 0; k < 3; k++) {
+                var x = a[o + k * 3] - cx0, y = a[o + k * 3 + 1] - cy0, z = a[o + k * 3 + 2] - cz0;
+                var x1 = x * cr - y * sr, y1 = x * sr + y * cr, y2 = y1 * ct - z * st, z2 = y1 * st + z * ct;
+                sx.push(W / 2 + x1 * sc); sy.push(H / 2 - y2 * sc); d += z2;
+            }
+            tris.push([d, sx, sy, p.col, 0.32 + 0.68 * Math.max(0, rx * L[0] + vy * L[1] + vz * L[2])]);
+        }
+    });
+    tris.sort(function (A, B) { return A[0] - B[0]; });
+    ctx.lineWidth = 0.6;
+    for (i = 0; i < tris.length; i++) {
+        var t = tris[i], c = t[3], sh = t[4];
+        ctx.fillStyle = ctx.strokeStyle = 'rgb(' + (c[0] * sh | 0) + ',' + (c[1] * sh | 0) + ',' + (c[2] * sh | 0) + ')';
+        ctx.beginPath(); ctx.moveTo(t[1][0], t[2][0]); ctx.lineTo(t[1][1], t[2][1]); ctx.lineTo(t[1][2], t[2][2]); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+}
+
+/* ---- export ---- */
+function s3Bytes(res, name) {
+    var asc = $('s3fmt').value === 'asc', enc = function (f, nm) { return asc ? STL3D.toAscii(f, nm) : STL3D.toBinary(f, nm); };
+    if ($('s3sep').value === '1') {
+        var files = [];
+        Object.keys(res.parts).forEach(function (k) { if (res.parts[k].length) files.push({ name: name + '_' + k + '.stl', data: enc(res.parts[k], name + '_' + k) }); });
+        return { zip: true, files: files };
+    }
+    return { zip: false, files: [{ name: name + '.stl', data: enc(STL3D.merge(res.parts), name) }] };
+}
+function s3Save(blob, name) {
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+}
+function s3Safe(t) { return String(t).replace(/[^\w.\-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60) || 'code'; }
+
+function s3Export() {
+    if (!S3.res) { toast('Nothing to export yet'); return; }
+    var name = s3Safe(s3Text()), b = s3Bytes(S3.res, name);
+    if (b.zip) s3Save(new Blob(STL3D.zip(b.files), { type: 'application/zip' }), name + '_parts.zip');
+    else s3Save(new Blob([b.files[0].data], { type: 'model/stl' }), name + '.stl');
+    toast('⬇ Exported ' + name + (b.zip ? ' (parts ZIP)' : '.stl'));
+}
+
+async function s3Batch() {
+    var RW = rows();
+    if (!RW.length) { toast('Load data first (Data source) — or use ⬇ EXPORT STL for a typed text/URL'); return; }
+    var set = s3Settings(), type = $('s3type').value, ecc = $('s3ecc').value, tm = $('s3tt').value, ct = $('s3ttx').value, th = s3n('s3tth', 5);
+    if (RW.length > 2000 && !confirm('Create ' + fmtNum(RW.length) + ' STL files (about ' + Math.ceil(RW.length / 500) + ' ZIP downloads)?\nTip: select rows in DATA VIEW to export only some.')) return;
+    progShow('BUILDING 3D MODELS…', '', 0);
+    var files = [], zipNo = 0, done = 0, bad = 0, seen = {}, total = RW.length, nZip = Math.ceil(total / 500), t0 = performance.now();
+    var flush = async function () {
+        if (!files.length) return; zipNo++;
+        progSet(null, 'Saving ZIP ' + zipNo + '/' + nZip + '…');
+        s3Save(new Blob(STL3D.zip(files), { type: 'application/zip' }), 'stl_models_' + zipNo + 'of' + nZip + '.zip');
+        files = []; await new Promise(function (r) { setTimeout(r, 600); });
+    };
+    try {
+        for (var i = 0; i < total && !PCANCEL; i++) {
+            var text = getSKU(RW[i]);
+            try {
+                var res = s3Model(text, set, type, ecc, tm, ct, th), nm = s3Safe(text);
+                if (seen[nm]) { seen[nm]++; nm += '_' + seen[nm]; } else seen[nm] = 1;
+                var b = s3Bytes(res, nm);
+                b.files.forEach(function (f) { files.push({ name: b.zip ? nm + '/' + f.name : f.name, data: f.data }); });
+            } catch (e) { bad++; }
+            done++;
+            if (done % 500 === 0) await flush();
+            var y = yieldUI();
+            if (y) {
+                var el = (performance.now() - t0) / 1000, eta = el / done * (total - done);
+                progSet(done / total * 97, fmtNum(done) + ' / ' + fmtNum(total) + ' models' + (bad ? ' · ' + bad + ' invalid' : '') + ' · ~' + (eta > 90 ? Math.round(eta / 60) + ' min' : Math.round(eta) + ' s') + ' left');
+                await y;
+            }
+        }
+        if (!PCANCEL) await flush(); else files = [];
+    } catch (e) { alert('Batch failed: ' + e.message); }
+    progHide();
+    toast(PCANCEL ? 'Batch cancelled' + (zipNo ? ' — ' + zipNo + ' ZIP(s) already saved' : '')
+        : '✓ ' + fmtNum(done - bad) + ' STL models in ' + zipNo + ' ZIP file(s)' + (bad ? ' · ' + bad + ' skipped (invalid for this code type)' : ''));
+}

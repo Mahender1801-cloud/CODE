@@ -9,3 +9,19 @@ Single-page tool (`index.html`): load Excel/CSV or a Google Sheet, style labels,
 - **Excel/CSV loading**: first sheet only, parsed in a background worker, with progress and cancel.
 - **Google Sheets**: script v2 loads in parallel 2,000-row chunks with local cache (⚡ CACHED). Re-copy the script from the app and deploy a new version; the old script still works.
 - **PDF**: FAST (JPEG ~305 dpi) or lossless PNG, auto-split into several files for big batches, progress/ETA/cancel.
+
+## 3D / STL tab — 3D-printable QR codes & barcodes
+
+Turn any code into a printable model — no server, everything runs in your browser.
+
+- **Any code type**: QR (L/M/Q/H error correction) plus every 1D barcode the tool supports (Code 128, Code 39, EAN, UPC, ITF…).
+- **Content**: a row from your loaded data, or any typed text / URL.
+- **Base**: rounded or rectangular, width, thickness, corner radius; optional **border** (width + height); relief height, margin, **invert**.
+- **Title text** (none / code value / custom) raised under the code.
+- **Extras**: keychain hole, **magnet pockets** (1 / 2 / 4, Ø + depth), **NFC/RFID pocket**.
+- **Live 3D preview** (drag = rotate, wheel = zoom) and 2D top view.
+- **Print-readiness check** on every model: closed (watertight) solids, plus warnings when the code's module size is too small for your nozzle (with the recommended minimum) or a pocket doesn't fit.
+- **Export**: binary or ASCII STL, one merged file or **separate parts** (base / border / code / title) in a ZIP so you can print the code in a second colour.
+- **Batch**: one STL per data row (selected rows, else all) bundled into ZIPs of 500, with progress, ETA and cancel (~200 models/second).
+
+Geometry lives in `stl3d.js` (pure, dependency-light, unit-tested: closed meshes, exact volumes, QR decoded back from the model). `earcut.min.js` (ISC licence) triangulates outlines.

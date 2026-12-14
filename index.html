@@ -11,6 +11,8 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script src="earcut.min.js"></script>
+    <script src="stl3d.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
     <!-- TOP 20 GOOGLE FONTS for label typography -->
     <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;700&family=Bebas+Neue&family=Inter:wght@400;700&family=Lato:ital,wght@0,400;0,700;1,400&family=Merriweather:ital,wght@0,400;0,700;1,400&family=Montserrat:ital,wght@0,400;0,700;1,400&family=Noto+Sans:ital,wght@0,400;0,700;1,400&family=Nunito:ital,wght@0,400;0,700;1,400&family=Open+Sans:ital,wght@0,400;0,700;1,400&family=Oswald:wght@400;700&family=PT+Sans:ital,wght@0,400;0,700;1,400&family=Playfair+Display:ital,wght@0,400;0,700;1,400&family=Poppins:ital,wght@0,400;0,700;1,400&family=Raleway:ital,wght@0,400;0,700;1,400&family=Roboto:ital,wght@0,400;0,700;1,400&family=Roboto+Condensed:ital,wght@0,400;0,700;1,400&family=Rubik:ital,wght@0,400;0,700;1,400&family=Source+Sans+3:ital,wght@0,400;0,700;1,400&family=Ubuntu:ital,wght@0,400;0,700;1,400&family=Work+Sans:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
@@ -126,6 +128,20 @@
 
         #pv-label::-webkit-scrollbar, #pv-page::-webkit-scrollbar { width: 4px; height: 4px }
         #pv-label::-webkit-scrollbar-thumb, #pv-page::-webkit-scrollbar-thumb { background: var(--border) }
+
+        /* ---- 3D / STL tab ---- */
+        #pv-3d { display: none; flex: 1; min-height: 0; overflow: hidden }
+        #pv-3d.on { display: flex }
+        #s3c { width: 270px; flex-shrink: 0; overflow-y: auto; padding: 10px 12px; border-right: 1px solid var(--border); background: var(--panel) }
+        #s3c::-webkit-scrollbar { width: 3px } #s3c::-webkit-scrollbar-thumb { background: var(--border) }
+        #s3v { flex: 1; min-width: 0; display: flex; flex-direction: column }
+        #s3cv { flex: 1; min-height: 0; width: 100%; display: block; cursor: grab; touch-action: none; background: radial-gradient(ellipse at 50% 40%, #1d1d1d, #0b0b0b) }
+        #s3cv:active { cursor: grabbing }
+        #s3bar { display: flex; gap: 6px; align-items: center; padding: 6px 10px; background: var(--panel); border-top: 1px solid var(--border); flex-wrap: wrap }
+        #s3i { font-family: 'Space Mono', monospace; font-size: 8.5px; color: var(--muted); padding: 5px 10px; line-height: 1.6; background: var(--panel); border-top: 1px solid var(--border) }
+        #s3i .okc { color: var(--accent) } #s3i .wrn { color: #ffb347 } #s3i .err { color: #ff6b6b }
+        .s3chk { display: flex; align-items: center; gap: 6px; font-size: 9px; margin: 2px 0 6px; color: var(--text); cursor: pointer }
+        @media (max-width: 800px) { #pv-3d { flex-direction: column; overflow: auto } #s3c { width: auto; border-right: 0 } #s3cv { min-height: 320px } }
 
         .sec { background: var(--panel); border: 1px solid var(--border); border-radius: 7px; overflow: hidden; flex-shrink: 0 }
 
@@ -1172,6 +1188,7 @@
                     <div class="tab on" id="tl" onclick="switchTab('label')">LABEL VIEW <span class="tn" id="tnl">0</span></div>
                     <div class="tab" id="tp" onclick="switchTab('page')">PAGE LAYOUT <span class="tn" id="tnp">0 pg</span></div>
                     <div class="tab" id="td" onclick="switchTab('data')">DATA VIEW <span class="tn" id="tnd">0</span></div>
+                    <div class="tab" id="t3" onclick="switchTab('3d')">3D / STL <span class="tn">NEW</span></div>
                     <button id="dragbtn" onclick="toggleDrag()">✦ EDIT LAYOUT</button>
                 </div>
                 <div id="pv-label" class="on">
@@ -1240,6 +1257,76 @@
                             <thead id="xth"></thead>
                             <tbody id="xtb"></tbody>
                         </table>
+                    </div>
+                </div>
+                <div id="pv-3d">
+                    <div id="s3c">
+                        <div class="sh">CONTENT</div>
+                        <div class="g2">
+                            <div class="fg"><label>SOURCE</label><select id="s3src" onchange="s3Src()"><option value="row">Data row</option><option value="custom">Type text / URL</option></select></div>
+                            <div class="fg"><label>CODE TYPE</label><select id="s3type" onchange="s3Upd()"></select></div>
+                        </div>
+                        <div class="fg" id="s3rowfg"><label>ROW</label><select id="s3row" onchange="s3Upd()"></select></div>
+                        <div class="fg" id="s3txtfg" style="display:none"><label>TEXT / URL</label><input type="text" id="s3txt" value="https://example.com" oninput="s3Upd()"></div>
+                        <div class="g2">
+                            <div class="fg"><label>QR ERROR CORRECTION</label><select id="s3ecc" onchange="s3Upd()"><option value="L">L · 7%</option><option value="M" selected>M · 15%</option><option value="Q">Q · 25%</option><option value="H">H · 30%</option></select></div>
+                            <div class="fg"><label>TITLE TEXT</label><select id="s3tt" onchange="s3Upd()"><option value="none">None</option><option value="code">Code value</option><option value="custom">Custom</option></select></div>
+                        </div>
+                        <div class="g2">
+                            <div class="fg"><label>CUSTOM TITLE</label><input type="text" id="s3ttx" value="" oninput="s3Upd()"></div>
+                            <div class="fg"><label>TITLE HEIGHT (MM)</label><input type="number" id="s3tth" value="5" min="2" max="20" step="0.5" oninput="s3Upd()"></div>
+                        </div>
+
+                        <div class="sh">BASE</div>
+                        <div class="g2">
+                            <div class="fg"><label>SHAPE</label><select id="s3shape" onchange="s3Upd()"><option value="rounded">Rounded</option><option value="rect">Rectangular</option></select></div>
+                            <div class="fg"><label>WIDTH (MM)</label><input type="number" id="s3w" value="60" min="15" max="300" step="1" oninput="s3Upd()"></div>
+                            <div class="fg"><label>THICKNESS (MM)</label><input type="number" id="s3t" value="3" min="0.6" max="30" step="0.2" oninput="s3Upd()"></div>
+                            <div class="fg"><label>CORNER RADIUS (MM)</label><input type="number" id="s3r" value="5" min="0" max="50" step="0.5" oninput="s3Upd()"></div>
+                        </div>
+                        <label class="s3chk"><input type="checkbox" id="s3bd" checked onchange="s3Upd()"> Border</label>
+                        <div class="g2">
+                            <div class="fg"><label>BORDER WIDTH</label><input type="number" id="s3bw" value="2" min="0.4" max="20" step="0.2" oninput="s3Upd()"></div>
+                            <div class="fg"><label>BORDER HEIGHT</label><input type="number" id="s3bh" value="1" min="0.2" max="10" step="0.2" oninput="s3Upd()"></div>
+                        </div>
+
+                        <div class="sh">CODE RELIEF</div>
+                        <div class="g2">
+                            <div class="fg"><label>RELIEF HEIGHT (MM)</label><input type="number" id="s3rel" value="1" min="0.2" max="10" step="0.2" oninput="s3Upd()"></div>
+                            <div class="fg"><label>MARGIN (MM)</label><input type="number" id="s3mg" value="3" min="0" max="30" step="0.5" oninput="s3Upd()"></div>
+                            <div class="fg"><label>BAR HEIGHT (1D, MM)</label><input type="number" id="s3barh" value="15" min="4" max="100" step="1" oninput="s3Upd()"></div>
+                            <div class="fg"><label>NOZZLE (MM)</label><input type="number" id="s3noz" value="0.4" min="0.1" max="1.2" step="0.05" oninput="s3Upd()"></div>
+                        </div>
+                        <label class="s3chk"><input type="checkbox" id="s3inv" onchange="s3Upd()"> Invert (raise the light modules)</label>
+
+                        <div class="sh">EXTRAS</div>
+                        <label class="s3chk"><input type="checkbox" id="s3kc" onchange="s3Upd()"> Keychain hole</label>
+                        <div class="fg"><label>HOLE Ø (MM)</label><input type="number" id="s3kh" value="5" min="2" max="20" step="0.5" oninput="s3Upd()"></div>
+                        <div class="g2">
+                            <div class="fg"><label>MAGNET POCKETS</label><select id="s3mc" onchange="s3Upd()"><option value="0">None</option><option value="1">1 · centre</option><option value="2">2</option><option value="4">4 · corners</option></select></div>
+                            <div class="fg"><label>MAGNET Ø / DEPTH</label><div style="display:flex;gap:4px"><input type="number" id="s3md" value="6" min="2" max="40" step="0.1" oninput="s3Upd()"><input type="number" id="s3mdp" value="2" min="0.4" max="20" step="0.1" oninput="s3Upd()"></div></div>
+                        </div>
+                        <label class="s3chk"><input type="checkbox" id="s3nf" onchange="s3Upd()"> NFC / RFID pocket</label>
+                        <div class="fg"><label>NFC Ø / DEPTH (MM)</label><div style="display:flex;gap:4px"><input type="number" id="s3nd" value="25" min="8" max="80" step="0.5" oninput="s3Upd()"><input type="number" id="s3ndp" value="0.8" min="0.2" max="10" step="0.1" oninput="s3Upd()"></div></div>
+
+                        <div class="sh">EXPORT</div>
+                        <div class="g2">
+                            <div class="fg"><label>STL FORMAT</label><select id="s3fmt" onchange="s3Upd()"><option value="bin">Binary (small)</option><option value="asc">ASCII</option></select></div>
+                            <div class="fg"><label>PARTS</label><select id="s3sep" onchange="s3Upd()"><option value="0">One merged file</option><option value="1">Separate parts (ZIP)</option></select></div>
+                        </div>
+                        <button class="cbtn acc" style="width:100%;padding:7px;margin-bottom:6px" onclick="s3Export()">⬇ EXPORT STL</button>
+                        <button class="cbtn" style="width:100%;padding:7px" onclick="s3Batch()" title="One STL per selected row (all rows if none selected), bundled into ZIP files">⬇ BATCH · ALL / SELECTED ROWS → ZIP</button>
+                        <div style="font-size:8px;color:var(--muted);margin-top:6px;line-height:1.5">Batch creates one STL per row (named by code) in ZIPs of up to 500 files. Cancel any time.</div>
+                    </div>
+                    <div id="s3v">
+                        <canvas id="s3cv"></canvas>
+                        <div id="s3bar">
+                            <button class="cbtn acc" id="s3b3" onclick="s3View('3d')">3D</button>
+                            <button class="cbtn" id="s3b2" onclick="s3View('2d')">2D TOP</button>
+                            <button class="cbtn" onclick="s3View('reset')">⟲ RESET VIEW</button>
+                            <span style="font-size:8px;color:var(--muted)">drag = rotate · wheel = zoom · double-click = reset</span>
+                        </div>
+                        <div id="s3i">Enter content to see the 3D model.</div>
                     </div>
                 </div>
             </div>
@@ -1397,6 +1484,9 @@
             $('pv-label').classList.toggle('on', t === 'label');
             $('pv-page').classList.toggle('on', t === 'page');
             $('pv-data').classList.toggle('on', t === 'data');
+            $('t3').classList.toggle('on', t === '3d');
+            $('pv-3d').classList.toggle('on', t === '3d');
+            if (t === '3d' && typeof s3Show === 'function') s3Show();
             if (t === 'page') buildPP();
             if (t === 'data') buildXT();
         }
@@ -1574,6 +1664,7 @@
             $('eml').style.display = 'none';
             $('emp').style.display = 'none';
             buildDT(); renderFlds(); renderOvr(); buildXT(); rp(); save();
+            if (typeof S3 !== 'undefined' && S3.ready) { s3FillRows(); if ($('pv-3d').classList.contains('on')) s3Upd(true); }
         }
 
         function loadFile(f) {
@@ -4246,6 +4337,7 @@
             if ($('pv-page').classList.contains('on')) buildPP();
         });
     </script>
+    <script src="stl-ui.js"></script>
 </body>
 
 </html>
