@@ -94,6 +94,76 @@
         return out;
     }
 
+    /* Union of grid cells as clean prisms: traces the outline loops of the dark cells (cells that only touch at a
+       corner stay separate pieces), assigns holes to their outer loop and extrudes each outer with earcut caps.
+       Result: no overlapping boxes, no internal faces — every edge is shared by exactly two triangles.
+       get(i, rowFromTop) → 0/1;  X(i) → mm of vertical grid line i;  Yb(b) → mm of horizontal line b counted from the top */
+    function gridUnion(out, get, nx, ny, X, Yb, z0, z1) {
+        var W1 = nx + 1, edges = new Map(), all = [], i, j;
+        var dark = function (ci, cj) { return ci >= 0 && ci < nx && cj >= 0 && cj < ny && get(ci, ny - 1 - cj) ? 1 : 0; };   /* cj counts upward */
+        var add = function (a, b, c, d) { var e = { f: b * W1 + a, t: d * W1 + c, u: false }; var l = edges.get(e.f); if (l) l.push(e); else edges.set(e.f, [e]); all.push(e); };
+        for (j = 0; j < ny; j++) for (i = 0; i < nx; i++) {
+            if (!dark(i, j)) continue;
+            if (!dark(i, j - 1)) add(i, j, i + 1, j);
+            if (!dark(i + 1, j)) add(i + 1, j, i + 1, j + 1);
+            if (!dark(i, j + 1)) add(i + 1, j + 1, i, j + 1);
+            if (!dark(i - 1, j)) add(i, j + 1, i, j);
+        }
+        var loops = [];
+        all.forEach(function (e0) {
+            if (e0.u) return;
+            var lp = [], e = e0, guard = all.length + 5;
+            do {
+                e.u = true; lp.push(e.f);
+                var cand = (edges.get(e.t) || []).filter(function (c) { return !c.u || c === e0; });
+                if (!cand.length) break;
+                var nxt = cand[0];
+                if (cand.length > 1) {                                     /* pinch point: keep turning left so corner-touching cells stay separate */
+                    var dx = (e.t % W1) - (e.f % W1), dy = Math.floor(e.t / W1) - Math.floor(e.f / W1), best = -9;
+                    cand.forEach(function (c) { var ex = (c.t % W1) - (c.f % W1), ey = Math.floor(c.t / W1) - Math.floor(c.f / W1), cr = dx * ey - dy * ex; if (cr > best) { best = cr; nxt = c; } });
+                }
+                e = nxt;
+            } while (e !== e0 && --guard > 0);
+            loops.push(lp);
+        });
+        var cnt = {}; loops.forEach(function (lp) { lp.forEach(function (id) { cnt[id] = (cnt[id] || 0) + 1; }); });   /* vertices used by 2 loops = corner-touch points */
+        var outers = [], holes = [];
+        loops.forEach(function (lp) {
+            var pts = lp.map(function (id) { return [id % W1, Math.floor(id / W1)]; }), q = [], n = pts.length;
+            for (var k = 0; k < n; k++) {                               /* drop collinear vertices */
+                var a = pts[(k + n - 1) % n], b = pts[k], c = pts[(k + 1) % n];
+                if ((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]) !== 0) q.push(b);
+            }
+            if (q.length < 3) return;
+            /* ±0.00002 mm deterministic offset per grid vertex: breaks exact collinearity so the triangulator never makes an edge run
+               through another vertex (which would leave T-junctions); same offset for every loop touching that vertex */
+            var mm = q.map(function (v, k) {
+                var u = v[0] * 12.9898 + v[1] * 78.233, ox = 2e-5 * Math.sin(u), oy = 2e-5 * Math.cos(u * 1.7);
+                if (cnt[v[1] * W1 + v[0]] > 1) {                        /* corner-touch: pull each piece 1.5 µm into its own cell so the two never share an edge */
+                    var a = q[(k + q.length - 1) % q.length], c = q[(k + 1) % q.length], sg = Math.sign;
+                    var ix = -sg(v[1] - a[1]), iy = sg(v[0] - a[0]), jx = -sg(c[1] - v[1]), jy = sg(c[0] - v[0]), sx = ix + jx, sy = iy + jy, ln = Math.hypot(sx, sy);
+                    if (ln > 0) { ox += 1.5e-3 * sx / ln; oy += 1.5e-3 * sy / ln; }
+                }
+                return [X(v[0]) + ox, Yb(ny - v[1]) + oy];
+            }), ar = area2(mm);
+            if (ar > 0) outers.push({ pts: mm, area: ar, holes: [] }); else if (ar < 0) holes.push({ pts: mm });
+        });
+        var inside = function (pt, poly) {
+            var c = false, n = poly.length;
+            for (var a = 0, b = n - 1; a < n; b = a++) {
+                var pa = poly[a], pb = poly[b];
+                if ((pa[1] > pt[1]) !== (pb[1] > pt[1]) && pt[0] < (pb[0] - pa[0]) * (pt[1] - pa[1]) / (pb[1] - pa[1]) + pa[0]) c = !c;
+            }
+            return c;
+        };
+        holes.forEach(function (h) {
+            var m0 = [(h.pts[0][0] + h.pts[1][0]) / 2, (h.pts[0][1] + h.pts[1][1]) / 2], best = null;
+            outers.forEach(function (o) { if ((!best || o.area < best.area) && inside(m0, o.pts)) best = o; });
+            if (best) best.holes.push(h.pts);
+        });
+        outers.forEach(function (o) { extrude(out, o.pts, o.holes, z0, z1); });
+    }
+
     /* ---------- main builder ---------- */
     /* o = {
          rows: ['0101…', …] | [[0,1,…], …]   bit matrix (1 = dark), row 0 = top
@@ -180,21 +250,15 @@
         var x0 = bw + mg, yTop = H - bw - mg;
         var inv = !!o.invert;
         var get = function (x, y) { return bitAt(x, y) ^ (inv ? 1 : 0); };
-        var rects = mergeRects(get, nx, ny);
         var cellH = o.kind === 'bar' ? codeH / ny : m;
-        rects.forEach(function (r) {
-            box(code, x0 + r[0] * m, yTop - (r[1] + r[3]) * cellH, z0, x0 + (r[0] + r[2]) * m, yTop - r[1] * cellH, z1);
-        });
+        gridUnion(code, get, nx, ny, function (i) { return x0 + i * m; }, function (b) { return yTop - b * cellH; }, z0, z1);
 
         /* ---- title text (bitmap → rects) ---- */
         var title = [];
         if (o.title) {
             var t = o.title, res = t.res, tw = t.w * res, th = t.h * res;
             var tx0 = (W - tw) / 2, ty0 = bw + mg + (tb - th) / 2;
-            var trs = mergeRects(function (x, y) { return t.data[y * t.w + x]; }, t.w, t.h);
-            trs.forEach(function (r) {
-                box(title, tx0 + r[0] * res, ty0 + th - (r[1] + r[3]) * res, z0, tx0 + (r[0] + r[2]) * res, ty0 + th - r[1] * res, z1);
-            });
+            gridUnion(title, function (x, y) { return t.data[y * t.w + x]; }, t.w, t.h, function (i) { return tx0 + i * res; }, function (b) { return ty0 + th - b * res; }, z0, z1);
         }
 
         var parts = { base: base, border: border, code: code, title: title };
@@ -218,7 +282,7 @@
             if (c !== r) bad++;            /* open boundary: an edge with no matching opposite edge */
             else if (c > 1) touch++;       /* neighbouring blocks sharing an edge — slicers merge these */
         });
-        return { triangles: n, openEdges: bad, touchingEdges: touch, watertight: bad === 0 && n > 0, volume: vol };
+        return { triangles: n, openEdges: bad, touchingEdges: touch, watertight: bad === 0 && touch === 0 && n > 0, volume: vol };
     }
 
     /* ---------- STL writers ---------- */

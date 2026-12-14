@@ -41,3 +41,4 @@ Geometry lives in `stl3d.js` (pure, dependency-light, unit-tested: closed meshes
 - **🔗 Share link**: copies a URL that reopens the tab with your exact settings; **↺ Reset all**.
 - **Batch from a pasted list or a serial series** (prefix, start, count, zero-pad) — no spreadsheet needed.
 - Warning when a large corner radius would cut off the code's corners.
+- Clean geometry: the code and title layers are merged outlines (no overlapping boxes); corner-touching modules are separated by 1.5 µm so every edge has exactly two faces — passes the official lib3mf manifold check.
