@@ -1,0 +1,43 @@
+/* ===== UX layer: quick start, mobile switcher, drop overlay, presets ===== */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px }
+button, .tab, .cbtn { -webkit-tap-highlight-color: transparent }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important } }
+
+/* quick-start card */
+#qs { margin: 10px 12px 0; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 8px; background: rgba(200, 255, 0, .05); position: relative; font-size: 10px; line-height: 1.55; color: var(--text) }
+#qs b { color: var(--accent) }
+#qs ol { margin: 6px 0 8px 16px; padding: 0 }
+#qs .qrow { display: flex; gap: 6px; flex-wrap: wrap }
+#qs .qx { position: absolute; top: 4px; right: 6px; background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 13px; padding: 2px 6px }
+#qs .qx:hover { color: var(--text) }
+.uxbtn { font-family: inherit; font-size: 10px; letter-spacing: .04em; padding: 6px 10px; border-radius: 6px; cursor: pointer; border: 1px solid var(--border); background: var(--card); color: var(--text) }
+.uxbtn:hover { border-color: var(--accent); color: var(--accent) }
+.uxbtn.acc { border-color: var(--accent); color: var(--accent); background: rgba(200, 255, 0, .08) }
+.uxbtn.wide { width: 100%; margin-top: 6px }
+
+/* whole-page drop overlay */
+#dropov { position: fixed; inset: 0; z-index: 9999; display: none; align-items: center; justify-content: center; background: rgba(13, 13, 13, .88); border: 3px dashed var(--accent); margin: 10px; border-radius: 14px; color: var(--accent); font-size: 18px; letter-spacing: .06em; text-align: center; pointer-events: none }
+#dropov.on { display: flex }
+#dropov small { display: block; color: var(--text); font-size: 11px; margin-top: 8px; letter-spacing: 0 }
+
+/* 3D presets */
+#s3pre { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 10px }
+#s3pre .uxbtn { flex: 1 1 45%; padding: 7px 6px; text-align: center }
+#s3pre .lbl { flex: 1 1 100%; font-size: 8px; color: var(--muted); letter-spacing: .08em }
+
+/* mobile Setup / Preview switcher */
+#mnav { display: none }
+@media (max-width: 860px) {
+  #mnav { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 600; background: var(--panel); border-top: 1px solid var(--border); padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); gap: 6px }
+  #mnav button { flex: 1; font-family: inherit; font-size: 11px; letter-spacing: .06em; padding: 11px 6px; border-radius: 8px; border: 1px solid var(--border); background: var(--card); color: var(--muted) }
+  #mnav button.on { border-color: var(--accent); color: var(--accent); background: rgba(200, 255, 0, .08) }
+  body { padding-bottom: 64px }
+  body.mv-prev #left { display: none }
+  body:not(.mv-prev) #right { display: none }
+  #right { min-height: calc(100vh - 120px) }
+  .tabs, #tabs { overflow-x: auto; -webkit-overflow-scrolling: touch }
+  #s3v { order: -1; height: 58vh; flex: none }
+  #s3cv { min-height: 0 }
+  input[type=text], input[type=number], select { font-size: 16px } /* stops iOS zoom-on-focus */
+  #qs { margin: 8px }
+}

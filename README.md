@@ -25,3 +25,10 @@ Turn any code into a printable model — no server, everything runs in your brow
 - **Batch**: one STL per data row (selected rows, else all) bundled into ZIPs of 500, with progress, ETA and cancel (~200 models/second).
 
 Geometry lives in `stl3d.js` (pure, dependency-light, unit-tested: closed meshes, exact volumes, QR decoded back from the model). `earcut.min.js` (ISC licence) triangulates outlines.
+
+## Ease of use
+- **Quick-start card** with one-click *Try sample data* (hides itself once data is loaded).
+- **Drop a file anywhere** on the page to load it.
+- **3D presets**: Keychain, Plaque + title, Magnet badge, NFC tag; **📷 PNG** snapshot of the preview.
+- **Phone layout**: Setup / Preview switch bar, preview shown first in 3D, no iOS zoom-on-focus.
+- **Shortcuts**: `Alt+1…4` switch tabs, `Ctrl+Enter` exports the STL in the 3D tab.
